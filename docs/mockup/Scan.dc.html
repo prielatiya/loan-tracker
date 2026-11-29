@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>סריקת מסמכים</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&display=swap">
+<style>
+body{margin:0}
+a{text-decoration:none;color:inherit}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;display:flex;flex-direction:column;background:#ECEFF1;color:#16222A;font-family:'Heebo',system-ui,sans-serif;direction:rtl;overflow:hidden">
+<header style="padding:32px 20px 8px;flex:none;display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;gap:8px">
+<div style="flex:1;border-bottom:3px solid #0E6A72;padding-bottom:6px;font-size:14px;font-weight:700;color:#0E6A72">1 · סריקה</div>
+<div style="flex:1;border-bottom:3px solid #D5DCE1;padding-bottom:6px;font-size:14px;color:#5A6A75">2 · אישור</div>
+</div>
+<div>
+<h1 style="margin:0;font-size:28px;line-height:1.2;font-weight:700">סריקת מסמכים</h1>
+<p style="margin:4px 0 0;font-size:14px;color:#5A6A75">סרוק שני מסמכים. לפני שמירה תאשר את מה שנקרא.</p>
+</div>
+</header>
+<main style="flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;padding:12px 16px 16px">
+<section style="background:#FFFFFF;border:1px solid #D5DCE1;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+<div>
+<div style="font-size:12px;font-weight:700;color:#5A6A75">מסמך ראשון</div>
+<h2 style="margin:2px 0 0;font-size:18px;font-weight:700">שמות ומספרי טלפון</h2>
+</div>
+<span style="flex:none;padding:4px 10px;border-radius:999px;background:#E1F2E6;color:#1D6B3B;font-size:13px;font-weight:500;white-space:nowrap">נסרק · 23 לקוחות</span>
+</div>
+<p style="margin:0;font-size:14px;color:#5A6A75">שמות הלקוחות והטלפון של כל אחד.</p>
+<button type="button" style="min-height:48px;border-radius:12px;border:1px solid #D5DCE1;background:#FFFFFF;color:#16222A;font-size:15px;font-weight:500">סריקה מחדש</button>
+</section>
+<section style="background:#FFFFFF;border:1px solid #D5DCE1;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+<div>
+<div style="font-size:12px;font-weight:700;color:#5A6A75">מסמך שני</div>
+<h2 style="margin:2px 0 0;font-size:18px;font-weight:700">שמות ותוקף ההשאלה</h2>
+</div>
+<span style="flex:none;padding:4px 10px;border-radius:999px;background:#E1F2E6;color:#1D6B3B;font-size:13px;font-weight:500;white-space:nowrap">נסרק · 22 לקוחות</span>
+</div>
+<p style="margin:0;font-size:14px;color:#5A6A75">שמות הלקוחות וכמה ימים נשארו עד שהתוקף פג, או כמה ימים עברו מאז.</p>
+<button type="button" style="min-height:48px;border-radius:12px;border:1px solid #D5DCE1;background:#FFFFFF;color:#16222A;font-size:15px;font-weight:500">סריקה מחדש</button>
+</section>
+<div style="margin-top:auto;display:flex;flex-direction:column;gap:8px">
+<a href="Approve.dc.html" style="display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:14px;background:#0E6A72;color:#FFFFFF;font-size:16px;font-weight:700">המשך לאישור המסמכים</a>
+</div>
+</main>
+<nav style="display:flex;align-items:flex-end;justify-content:space-around;height:96px;box-sizing:border-box;padding:0 12px 10px;background:#FFFFFF;border-top:1px solid #D5DCE1;flex:none">
+<a href="Scan.dc.html" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:84px;min-height:56px;color:#0E6A72;font-size:12px;font-weight:700">
+<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 12h8"/></svg>
+<span>סריקת מסמכים</span></a>
+<a href="Main.dc.html" aria-label="מסך ראשי" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:76px;height:76px;margin-bottom:14px;border-radius:50%;background:#0E6A72;color:#FFFFFF;font-size:12px;font-weight:700;box-shadow:0 6px 16px rgba(14,106,114,0.35)">
+<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6"/></svg>
+<span>ראשי</span></a>
+<a href="Handle.dc.html" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:84px;min-height:56px;color:#5A6A75;font-size:12px;font-weight:500">
+<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6v3H9zM7 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-1M9 13l2 2 4-4"/></svg>
+<span>טיפול בהשאלות</span></a>
+<a href="Admin.dc.html" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:72px;min-height:56px;color:#5A6A75;font-size:12px;font-weight:500">
+<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.2 8.5-7 10-3.8-1.5-7-5-7-10V6z"/><path d="M9.5 12l2 2 3.5-4"/></svg>
+<span>ניהול</span></a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

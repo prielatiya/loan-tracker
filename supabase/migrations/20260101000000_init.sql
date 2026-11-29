@@ -1,0 +1,81 @@
+-- הרץ פעם אחת ב-Supabase: SQL Editor -> New query -> הדבק -> Run
+
+create table public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  username text unique not null,
+  full_name text not null default '',
+  role text not null default 'staff' check (role in ('admin','staff')),
+  status text not null default 'pending' check (status in ('pending','active','disabled','rejected','removed')),
+  perm_view boolean not null default true,
+  perm_message boolean not null default true,
+  perm_mark boolean not null default true,
+  perm_docs boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create table public.loans (id text primary key, data jsonb not null, created_at timestamptz not null default now());
+create table public.templates (id text primary key, data jsonb not null, created_at timestamptz not null default now());
+create table public.activity (
+  id text primary key,
+  at timestamptz not null default now(),
+  staff_id uuid not null default auth.uid(),
+  data jsonb not null default '{}'
+);
+create index activity_at on public.activity(at desc);
+
+-- המשתמש הראשון שנרשם הוא המנהל. כל השאר ממתינים לאישור.
+create function public.handle_new_user() returns trigger language plpgsql security definer set search_path = public as $$
+declare first_user boolean;
+begin
+  select not exists (select 1 from public.profiles) into first_user;
+  insert into public.profiles (id, username, full_name, role, status, perm_view, perm_message, perm_mark, perm_docs)
+  values (new.id,
+    lower(coalesce(new.raw_user_meta_data->>'username', split_part(new.email, '@', 1))),
+    coalesce(new.raw_user_meta_data->>'full_name', ''),
+    case when first_user then 'admin' else 'staff' end,
+    case when first_user then 'active' else 'pending' end,
+    true, true, true, first_user);
+  return new;
+end $$;
+create trigger on_auth_user_created after insert on auth.users for each row execute function public.handle_new_user();
+
+-- פונקציות עזר להרשאות
+create function public.me_ok() returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from profiles where id = auth.uid() and status = 'active') $$;
+create function public.is_admin() returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from profiles where id = auth.uid() and status = 'active' and role = 'admin') $$;
+create function public.has_perm(p text) returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from profiles where id = auth.uid() and status = 'active' and (role = 'admin' or
+    case p when 'view' then perm_view when 'message' then perm_message when 'mark' then perm_mark when 'docs' then perm_docs else false end)) $$;
+
+alter table public.profiles enable row level security;
+alter table public.loans enable row level security;
+alter table public.templates enable row level security;
+alter table public.activity enable row level security;
+
+-- profiles: כל אחד רואה את עצמו, מנהל רואה ומעדכן את כולם
+create policy profiles_select on public.profiles for select to authenticated using (id = auth.uid() or public.is_admin());
+create policy profiles_update on public.profiles for update to authenticated using (public.is_admin()) with check (public.is_admin());
+
+-- loans
+create policy loans_select on public.loans for select to authenticated using (public.has_perm('view'));
+create policy loans_insert on public.loans for insert to authenticated with check (public.has_perm('docs'));
+create policy loans_delete on public.loans for delete to authenticated using (public.has_perm('docs'));
+create policy loans_update on public.loans for update to authenticated using (public.has_perm('mark') or public.has_perm('docs')) with check (public.has_perm('mark') or public.has_perm('docs'));
+-- מי שיש לו רק "סימון" יכול לשנות רק סטטוס, החזרה וטופל
+create function public.loans_guard() returns trigger language plpgsql as $$
+begin
+  if public.has_perm('docs') then return new; end if;
+  if (new.data - 'status' - 'returnedAt' - 'handled') is distinct from (old.data - 'status' - 'returnedAt' - 'handled') then
+    raise exception 'not allowed';
+  end if;
+  return new;
+end $$;
+create trigger loans_guard before update on public.loans for each row execute function public.loans_guard();
+
+-- templates: כולם קוראים, רק מנהל כותב
+create policy templates_select on public.templates for select to authenticated using (public.me_ok());
+create policy templates_write on public.templates for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+-- activity: כל עובד פעיל מוסיף על שמו, רק מנהל קורא
+create policy activity_insert on public.activity for insert to authenticated with check (public.me_ok() and staff_id = auth.uid());
+create policy activity_select on public.activity for select to authenticated using (public.is_admin());

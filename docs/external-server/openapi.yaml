@@ -1,0 +1,33 @@
+openapi: 3.0.3
+info: { title: Loan Tracker API, version: 1.0.0 }
+paths:
+  /auth/login: { post: { summary: username + password -> session token, responses: { '200': { description: ok } } } }
+  /auth/me: { get: { summary: current user, is_admin and permissions, responses: { '200': { description: ok } } } }
+  /api/loans:
+    get: { summary: list loans (query q, status), responses: { '200': { description: ok } } }
+    post: { summary: create loan (perm docs), responses: { '201': { description: created } } }
+  /api/loans/{id}:
+    parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+    patch: { summary: update loan; mark handled/returned needs perm mark, edit needs perm docs, responses: { '200': { description: ok } } }
+    delete: { summary: delete loan (perm docs), responses: { '204': { description: deleted } } }
+  /api/templates:
+    get: { summary: list message templates, responses: { '200': { description: ok } } }
+    post: { summary: create (admin), responses: { '201': { description: created } } }
+  /api/templates/{id}:
+    parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+    put: { summary: update (admin), responses: { '200': { description: ok } } }
+    delete: { summary: delete (admin), responses: { '204': { description: deleted } } }
+  /api/staff:
+    get: { summary: list staff (admin), responses: { '200': { description: ok } } }
+    post: { summary: create employee with username and password (admin), responses: { '201': { description: created } } }
+  /api/staff/{id}:
+    parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+    patch: { summary: permissions / status / reset password (admin), responses: { '200': { description: ok } } }
+    delete: { summary: remove (admin), responses: { '204': { description: deleted } } }
+  /api/activity:
+    get: { summary: list actions, filters staff, customer, limit (admin), responses: { '200': { description: ok } } }
+    post: { summary: log an action; server should set staff_id and at itself, responses: { '201': { description: created } } }
+  /api/scan:
+    post: { summary: multipart image + kind (1 or 2) -> rows [{name, phone|days, equipment}]. Call a vision model server-side with the prompts in Scanner.prompt, responses: { '200': { description: ok } } }
+  /api/export: { get: { summary: full backup JSON in the same format as the app export, responses: { '200': { description: ok } } } }
+  /api/import: { post: { summary: restore from backup JSON (admin), responses: { '200': { description: ok } } } }

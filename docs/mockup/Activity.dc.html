@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>מעקב פעולות</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&display=swap">
+<style>
+body{margin:0}
+a{text-decoration:none;color:inherit}
+button,input{font-family:inherit}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;display:flex;flex-direction:column;background:#ECEFF1;color:#16222A;font-family:'Heebo',system-ui,sans-serif;direction:rtl;overflow:hidden">
+<header style="padding:24px 20px 4px;flex:none;display:flex;flex-direction:column;gap:6px">
+<a href="Admin.dc.html" style="display:flex;align-items:center;gap:4px;min-height:44px;font-size:15px;font-weight:500;color:#0E6A72"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>חזרה לניהול</a>
+<div>
+<h1 style="margin:0;font-size:28px;line-height:1.2;font-weight:700">מעקב פעולות</h1>
+<p style="margin:4px 0 0;font-size:14px;color:#5A6A75">מהחדש לישן</p>
+</div>
+</header>
+<main style="flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;padding:12px 16px 12px">
+<div style="position:relative;flex:none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5A6A75" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="position:absolute;right:14px;top:14px"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><input type="search" aria-label="חיפוש לקוח לפי שם" placeholder="חיפוש לקוח לפי שם" style="box-sizing:border-box;width:100%;min-height:48px;padding:0 44px 0 14px;border:1px solid #D5DCE1;border-radius:12px;background:#FFFFFF;color:#16222A;font-size:16px;font-family:inherit"></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+<button type="button" style="min-height:44px;padding:0 16px;border:0;border-radius:999px;background:#16222A;color:#FFFFFF;font-size:14px;font-weight:500">כל העובדים</button>
+<button type="button" style="min-height:44px;padding:0 16px;border:0;border-radius:999px;background:#E0E6EA;color:#16222A;font-size:14px;font-weight:500">עידו</button>
+<button type="button" style="min-height:44px;padding:0 16px;border:0;border-radius:999px;background:#E0E6EA;color:#16222A;font-size:14px;font-weight:500">שירה</button>
+<button type="button" style="min-height:44px;padding:0 16px;border:0;border-radius:999px;background:#E0E6EA;color:#16222A;font-size:14px;font-weight:500">נדב</button>
+</div>
+<div style="background:#FFFFFF;border:1px solid #D5DCE1;border-radius:14px;overflow:hidden">
+<div style="display:flex;flex-direction:column;gap:2px;padding:12px 16px;box-sizing:border-box"><span style="font-size:15px;line-height:1.4"><b style="font-weight:700">עידו</b> פתח הודעת וואטסאפ "התראה על איחור" ללקוח <b style="font-weight:700">פריאל</b></span><span style="font-size:13px;color:#5A6A75">היום 12:58</span></div>
+<div style="display:flex;flex-direction:column;gap:2px;padding:12px 16px;box-sizing:border-box;border-top:1px solid #D5DCE1"><span style="font-size:15px;line-height:1.4"><b style="font-weight:700">שירה</b> סימנה "טופל" ללקוח <b style="font-weight:700">מיכל לוי</b></span><span style="font-size:13px;color:#5A6A75">היום 12:41</span></div>
+<div style="display:flex;flex-direction:column;gap:2px;padding:12px 16px;box-sizing:border-box;border-top:1px solid #D5DCE1"><span style="font-size:15px;line-height:1.4"><b style="font-weight:700">עידו</b> פתח הודעת וואטסאפ "תזכורת לפני פקיעה" ללקוח <b style="font-weight:700">הילה בן דוד</b></span><span style="font-size:13px;color:#5A6A75">היום 11:20</span></div>
+<div style="display:flex;flex-direction:column;gap:2px;padding:12px 16px;box-sizing:border-box;border-top:1px solid #D5DCE1"><span style="font-size:15px;line-height:1.4"><b style="font-weight:700">שירה</b> אישרה מסמכים והוסיפה 23 לקוחות</span><span style="font-size:13px;color:#5A6A75">היום 09:15</span></div>
+<div style="display:flex;flex-direction:column;gap:2px;padding:12px 16px;box-sizing:border-box;border-top:1px solid #D5DCE1"><span style="font-size:15px;line-height:1.4"><b style="font-weight:700">נדב</b> צפה ברשימת פגי התוקף</span><span style="font-size:13px;color:#5A6A75">אתמול 16:40</span></div>
+</div>
+<p style="margin:0;font-size:12px;color:#5A6A75">"פתח הודעה" אומר שנפתח וואטסאפ עם ההודעה. האפליקציה לא יודעת אם ההודעה נשלחה בפועל.</p>
+</main>
+<nav style="display:flex;align-items:flex-end;justify-content:space-around;height:96px;box-sizing:border-box;padding:0 12px 10px;background:#FFFFFF;border-top:1px solid #D5DCE1;flex:none">
+<a href="Scan.dc.html" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:84px;min-height:56px;color:#5A6A75;font-size:12px;font-weight:500">
+<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 12h8"/></svg>
+<span>סריקת מסמכים</span></a>
+<a href="Main.dc.html" aria-label="מסך ראשי" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:76px;height:76px;margin-bottom:14px;border-radius:50%;background:#0E6A72;color:#FFFFFF;font-size:12px;font-weight:700;box-shadow:0 6px 16px rgba(14,106,114,0.35)">
+<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6"/></svg>
+<span>ראשי</span></a>
+<a href="Handle.dc.html" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:84px;min-height:56px;color:#5A6A75;font-size:12px;font-weight:500">
+<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4h6v3H9zM7 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-1M9 13l2 2 4-4"/></svg>
+<span>טיפול בהשאלות</span></a>
+<a href="Admin.dc.html" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:72px;min-height:56px;color:#0E6A72;font-size:12px;font-weight:700">
+<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3.2 8.5-7 10-3.8-1.5-7-5-7-10V6z"/><path d="M9.5 12l2 2 3.5-4"/></svg>
+<span>ניהול</span></a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
