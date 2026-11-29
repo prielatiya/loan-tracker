@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- CSP: only our own scripts run. The inline script hash is refreshed automatically by tools/csp_hash.py (run on deploy). If you add a domain (e.g. scanUrl), add it to connect-src. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-mLH366jXncWTpYKlxAJ+sB0ES8rFsjYaIJC4kgRxrFo='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://nsowyroaazliwlrwtkwd.supabase.co; manifest-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-C3VS3OweqX21Mb2sGFSUArfhg9TThct9Slv4NY/7/l0='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://nsowyroaazliwlrwtkwd.supabase.co; manifest-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0E6A72">
@@ -443,8 +443,7 @@ body{margin:0}
   function active() { return S.loans.filter(function (l) { return l.status !== 'returned'; }); }
   function byKind(k) { return S.loans.filter(function (l) { return statusOf(l).kind === k; }).sort(function (a, b) { return String(a.dueDate || '9999').localeCompare(String(b.dueDate || '9999')); }); }
   /* WhatsApp-style search: results while typing, best matches first (name start, then word start, then anywhere; phone digits too). */
-  var FINALS = { 'ך': 'כ', 'ם': 'מ', 'ן': 'נ', 'ף': 'פ', 'ץ': 'צ' };
-  function skey(x) { return String(x || '').toLowerCase().replace(/[ךםןףץ]/g, function (c) { return FINALS[c]; }); }
+  function skey(x) { return String(x || '').toLowerCase(); }
   function qkey(q) { return skey(String(q || '').replace(/\s+/g, ' ').trim()); }
   function phoneDigits(p) { var d = String(p || '').replace(/\D/g, ''); return d + ' ' + (d.indexOf('972') === 0 ? '0' + d.slice(3) : d.charAt(0) === '0' ? '972' + d.slice(1) : ''); }
   function score(l, q) {
