@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- CSP: only our own scripts run. The inline script hash is refreshed automatically by tools/csp_hash.py (run on deploy). If you add a domain (e.g. scanUrl), add it to connect-src. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-C3VS3OweqX21Mb2sGFSUArfhg9TThct9Slv4NY/7/l0='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://nsowyroaazliwlrwtkwd.supabase.co; manifest-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-O/4rZrAdCUJKg8gMn1qFZgJJtr2JOnt0qL/iiyjDquE='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://nsowyroaazliwlrwtkwd.supabase.co; manifest-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0E6A72">
@@ -814,19 +814,46 @@ body{margin:0}
     return order.map(function (k) { return map[k]; });
   }
   function rowDays(r) { var s = String(r.days).trim(); return /^-?\d+$/.test(s) ? parseInt(s, 10) : null; }
-  function rowOK(r) { return !!String(r.name).trim() && rowDays(r) !== null; }
+  function rowPhone(r) { var p = cleanPhone(r.phone); return waNumber(p) ? p : ''; }
+  function rowOK(r) { return !!String(r.name).trim() && (rowDays(r) !== null || !!rowPhone(r)); }
+  /* Find the existing customer for a row: same name; if several share the name, the phone decides, then an active one. */
+  function findMatch(r) {
+    var key = normName(r.name), p = rowPhone(r), c = S.loans.filter(function (l) { return normName(l.name) === key; });
+    if (!c.length) return null;
+    if (p) { for (var i = 0; i < c.length; i++) if (cleanPhone(c[i].phone) === p) return c[i]; }
+    if (c.length === 1) return c[0];
+    var act = c.filter(function (l) { return l.status !== 'returned'; });
+    return act[0] || c[0];
+  }
+  /* What saving this row will do: only the data present in the row is written. */
+  function rowPlan(r) {
+    var m = findMatch(r), d = rowDays(r), p = rowPhone(r), patch = {};
+    if (d !== null) {
+      var due = addDays(todayISO(), d);
+      if (!m || m.dueDate !== due || m.status === 'returned') { patch.dueDate = due; patch.status = 'active'; patch.returnedAt = null; if (m && m.dueDate !== due) patch.handled = null; }
+    }
+    if (p && (!m || cleanPhone(m.phone) !== p)) patch.phone = p;
+    if (r.equipment && (!m || !m.equipment)) patch.equipment = String(r.equipment).trim();
+    return { match: m, patch: patch, changes: Object.keys(patch).length };
+  }
+  async function saveRow(r) {
+    var pl = rowPlan(r);
+    if (pl.match) { if (pl.changes) await S.store.update('loans', pl.match.id, pl.patch); return pl.changes ? 'updated' : 'same'; }
+    await S.store.set('loans', newId(), { name: String(r.name).trim(), phone: pl.patch.phone || '', equipment: pl.patch.equipment || '', startDate: '', dueDate: pl.patch.dueDate || '', status: 'active', createdAt: new Date().toISOString(), handled: null });
+    return 'created';
+  }
 
   Views.approve = function () {
     if (!S.approve) S.approve = { rows: mergeScan() };
     var rows = S.approve.rows;
     if (!rows.length) return backLink('#scan', 'חזרה לסריקה') + '<div class="empty"><p>אין שורות לאישור. סרוק מסמך קודם.</p></div>';
-    return '<div class="top"><div><h1>אישור המסמכים</h1><p>שני המסמכים חוברו לפי שם הלקוח. בדוק לפני שמירה.</p></div></div>' +
+    return '<div class="top"><div><h1>אישור המסמכים</h1><p>כל שורה חוברה ללקוח הקיים לפי השם. נשמר רק מה שהוזן (תוקף או טלפון). אפשר לאשר לקוח אחד או את כולם.</p></div></div>' +
       searchBox('aq', 'חיפוש לקוח לפי שם', '') + '<div class="chips" id="aSum"></div><div id="approveBody" style="display:flex;flex-direction:column;gap:10px">' +
       rows.map(approveRow).join('') + '</div>' +
       '<div style="display:flex;flex-direction:column;gap:8px"><button class="btn primary block" style="min-height:52px" data-act="approveok" id="aOk">אישור</button><a class="btn block" href="#scan">חזרה לסריקה</a></div>';
   };
   function approveRow(r, i) {
-    return '<div class="arow" data-i="' + i + '"><div class="arow-top"><input class="inp" data-f="name" aria-label="שם" value="' + esc(r.name) + '"><button class="iconbtn" data-act="arem" data-i="' + i + '" aria-label="הסרת שורה">' + svg(P.x, 20, 2) + '</button></div>' +
+    return '<div class="arow" data-i="' + i + '"><div class="arow-top"><input class="inp" style="flex:1;min-width:0" data-f="name" aria-label="שם" value="' + esc(r.name) + '"><button class="btn ok small" data-act="aone" data-i="' + i + '" aria-label="אישור ' + esc(r.name) + ' בלבד">' + svg(P.check, 18, 2.2) + 'אישור</button><button class="iconbtn" data-act="arem" data-i="' + i + '" aria-label="הסרת שורה">' + svg(P.x, 20, 2) + '</button></div>' +
       '<div class="pair keep"><input class="inp ltr" data-f="phone" inputmode="tel" aria-label="טלפון" placeholder="טלפון" value="' + esc(r.phone) + '" style="text-align:right"><input class="inp ltr" data-f="days" inputmode="numeric" aria-label="ימים לפקיעה, מספר שלילי אם באיחור" placeholder="ימים" value="' + esc(r.days) + '" style="text-align:right"></div>' +
       '<div class="sm" id="am' + i + '"></div></div>';
   }
@@ -835,14 +862,19 @@ body{margin:0}
     var rows = S.approve.rows, ok = 0, bad = 0;
     rows.forEach(function (r, i) {
       var good = rowOK(r); if (good) ok++; else bad++;
-      var el = document.getElementById('am' + i), box = el && el.parentNode;
+      var el = document.getElementById('am' + i), box = el && el.parentNode, btn = box && box.querySelector('[data-act="aone"]');
+      if (btn) btn.classList.toggle('off', !good);
       if (!el) return;
-      var d = rowDays(r), flags = [];
-      if (!r.in1) flags.push('לא נמצא במסמך התוקף');
-      if (!r.in2) flags.push('לא נמצא במסמך הטלפונים');
-      if (!cleanPhone(r.phone)) flags.push('חסר טלפון');
-      var main = d === null ? '<b style="color:var(--warn)">הזן ימים (מספר שלילי אם באיחור)</b>' : 'עד ' + fmt(addDays(todayISO(), d)) + ' · ' + (d < 0 ? '<span style="color:var(--danger)">באיחור של ' + (-d) + ' ימים</span>' : d === 0 ? 'מסתיים היום' : 'עוד ' + d + ' ימים');
-      el.innerHTML = main + (flags.length ? ' <span class="muted">· ' + flags.join(' · ') + '</span>' : '');
+      var d = rowDays(r), pl = rowPlan(r), m = pl.match, parts = [];
+      parts.push(m ? '<b>לקוח קיים</b>' : '<b style="color:var(--accent)">לקוח חדש</b>');
+      if (d !== null) parts.push('עד ' + fmt(addDays(todayISO(), d)) + ' · ' + (d < 0 ? '<span style="color:var(--danger)">באיחור של ' + (-d) + ' ימים</span>' : d === 0 ? 'מסתיים היום' : 'עוד ' + d + ' ימים'));
+      else if (m) parts.push('התוקף לא משתנה' + (m.dueDate ? ' (' + fmt(m.dueDate) + ')' : ''));
+      else parts.push('<span class="muted">עוד בלי תאריך תוקף</span>');
+      if (String(r.phone || '').trim() && !rowPhone(r)) parts.push('<span style="color:var(--warn)">טלפון לא תקין</span>');
+      else if (!rowPhone(r) && !(m && cleanPhone(m.phone))) parts.push('<span class="muted">חסר טלפון</span>');
+      if (m && !pl.changes && good) parts.push('<span class="muted">אין שינוי</span>');
+      if (!good) parts.unshift('<b style="color:var(--warn)">חסר מידע: הזן ימים או טלפון</b>');
+      el.innerHTML = parts.join(' · ');
       box.classList.toggle('bad', !good);
     });
     var sum = document.getElementById('aSum');
@@ -1015,24 +1047,17 @@ body{margin:0}
   }
   async function approveAll() {
     if (!S.approve) return;
-    var rows = S.approve.rows.filter(rowOK), created = 0, updated = 0;
+    var rows = S.approve.rows.filter(rowOK), created = 0, updated = 0, done = [];
     if (!rows.length) return;
     var ok = await guarded(async function () {
       for (var i = 0; i < rows.length; i++) {
-        var r = rows[i], due = addDays(todayISO(), rowDays(r)), match = null;
-        for (var j = 0; j < S.loans.length; j++) {
-          var l = S.loans[j];
-          if (normName(l.name) === normName(r.name) && (!cleanPhone(l.phone) || !cleanPhone(r.phone) || cleanPhone(l.phone) === cleanPhone(r.phone))) { match = l; break; }
-        }
-        if (match) {
-          await S.store.update('loans', match.id, { dueDate: due, phone: cleanPhone(r.phone) || match.phone || '', equipment: r.equipment || match.equipment || '', status: 'active', returnedAt: null, handled: null });
-          updated++;
-        } else {
-          await S.store.set('loans', newId(), { name: r.name.trim(), phone: cleanPhone(r.phone), equipment: r.equipment || '', startDate: '', dueDate: due, status: 'active', createdAt: new Date().toISOString(), handled: null });
-          created++;
-        }
+        var res = await saveRow(rows[i]);
+        if (res === 'created') created++;
+        else if (res === 'updated') updated++;
+        done.push(rows[i]);
       }
-    }, 'ההוספה נעצרה באמצע. בדוק את הרשימה ונסה שוב.');
+    }, 'ההוספה נעצרה באמצע. מה שנשמר נשאר שמור. בדוק את הרשימה ונסה שוב.');
+    if (!ok) { S.approve.rows = S.approve.rows.filter(function (r) { return done.indexOf(r) === -1; }); render(); return; }
     if (ok) {
       logAct('docs', { count: rows.length, created: created, updated: updated });
       S.scan = newScan(); S.approve = null;
@@ -1161,6 +1186,17 @@ body{margin:0}
     else if (a === 'toapprove') { if (!(S.scan[1].rows.length || S.scan[2].rows.length)) e.preventDefault(); else S.approve = null; }
     else if (a === 'arem') { var i = Number(t.dataset.i); S.approve.rows.splice(i, 1); render(); }
     else if (a === 'approveok') approveAll();
+    else if (a === 'aone') {
+      var ai = Number(t.dataset.i), ar = S.approve && S.approve.rows[ai];
+      if (!ar || !rowOK(ar)) return;
+      var res1 = null;
+      if (await guarded(async function () { res1 = await saveRow(ar); }, 'השמירה נכשלה. נסה שוב.')) {
+        logAct('docs', { count: 1, created: res1 === 'created' ? 1 : 0, updated: res1 === 'updated' ? 1 : 0 });
+        S.approve.rows.splice(S.approve.rows.indexOf(ar), 1);
+        toast(res1 === 'created' ? 'נוסף: ' + ar.name : res1 === 'updated' ? 'עודכן: ' + ar.name : 'אין שינוי: ' + ar.name);
+        if (!S.approve.rows.length) { S.scan = newScan(); S.approve = null; location.hash = S.me.isAdmin ? '' : 'handle'; } else render();
+      }
+    }
     else if (a === 'awho') { S.actWho = t.dataset.w; fillActivity(); }
     else if (a === 'approvest') {
       if (await guarded(async function () { await S.store.set('staff', id, { status: 'active', perms: DEFAULT_PERMS, createdAt: new Date().toISOString() }); })) { logAct('staff', { note: 'אישר עובד: ' + nameOf(id) }); toast('העובד אושר'); location.hash = 'staffedit-' + id; }
