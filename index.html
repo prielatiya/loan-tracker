@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- CSP: only our own scripts run. The inline script hash is refreshed automatically by tools/csp_hash.py (run on deploy). If you add a domain (e.g. scanUrl), add it to connect-src. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-OJW1iLNI4vYgs7CXmX4pn+4SBvYYTL/kXaECZLVhEXE='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://nsowyroaazliwlrwtkwd.supabase.co; manifest-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-9QRpxNUSTC4djKoq3CiWG60xEjzNTK5KcZ0xDi7xE/c='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://nsowyroaazliwlrwtkwd.supabase.co; manifest-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0E6A72">
@@ -490,10 +490,11 @@ body{margin:0}
 
   function nav(active) {
     var items = [];
+    // RTL: first item is rightmost, last is leftmost. Home is last = leftmost.
     if (can('docs')) items.push(['scan', 'סריקת מסמכים', P.scan, '#scan', false]);
-    if (S.me.isAdmin) items.push(['main', 'ראשי', P.home, '#', true]);
     if (can('view')) items.push(['handle', 'טיפול בהשאלות', P.list, '#handle', false]);
     if (S.me.isAdmin) items.push(['admin', 'ניהול', P.shield, '#admin', false]);
+    if (S.me.isAdmin) items.push(['main', 'ראשי', P.home, '#', true]);
     var map = { approve: 'scan', choose: 'handle', templates: 'main', staff: 'admin', staffnew: 'admin', staffedit: 'admin', activity: 'admin' };
     var cur = map[active] || active;
     if (!items.length) return '';
