@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- CSP: only our own scripts run. The inline script hash is refreshed automatically by tools/csp_hash.py (run on deploy). If you add a domain (e.g. scanUrl), add it to connect-src. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-VZ3mDZ5zv2y9zXvbvaJ5L+uFDVRxeqZ/8a8dnWK6Aw4='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://nsowyroaazliwlrwtkwd.supabase.co; manifest-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-JS7LbpRU6nsWP4+OyokxYR+ZoyzgXmZdSce8ckAILpc='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://nsowyroaazliwlrwtkwd.supabase.co; manifest-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0E6A72">
@@ -973,7 +973,7 @@ body{margin:0}
     }
     h += '<a class="btn primary block" style="min-height:52px" href="#staffnew">' + svg(P.plus, 18, 2) + 'הוספת עובד</a>';
     h += '<h2>עובדים</h2>';
-    if (!S.staff.length) h += '<div class="empty"><p>עוד אין עובדים. עובד חדש נרשם בעצמו במסך הכניסה, ובקשתו תופיע כאן לאישור.</p></div>';
+    if (!S.staff.length) h += '<div class="empty"><p>עוד אין עובדים. לחץ "הוספת עובד" כדי ליצור לעובד שם משתמש וסיסמה.</p></div>';
     else h += '<div class="list">' + S.staff.map(function (s) {
       var chips = s.status !== 'active' ? '<span class="badge b-done">מושבת</span>' : PERMS.filter(function (p) { return s.perms && s.perms[p[0]]; }).map(function (p) { return '<span class="badge b-ok">' + esc(p[1]) + '</span>'; }).join('');
       return '<a class="item" href="#staffedit-' + esc(s.id) + '"><div class="main"><div class="nm"' + (s.status !== 'active' ? ' style="color:var(--muted)"' : '') + '>' + esc(nameOf(s.id)) + '</div><div class="sub">' + (chips || '<span>ללא הרשאות</span>') + '</div></div>' + svg(P.chev, 20, 2) + '</a>';
