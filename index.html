@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- CSP: only our own scripts run. The inline script hash is refreshed automatically by tools/csp_hash.py (run on deploy). If you add a domain (e.g. scanUrl), add it to connect-src. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-O/4rZrAdCUJKg8gMn1qFZgJJtr2JOnt0qL/iiyjDquE='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://nsowyroaazliwlrwtkwd.supabase.co; manifest-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-BFjrqPtu/rOKHCQ4017rMycWuwJzkzzOGq7EFnwaAHA='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://nsowyroaazliwlrwtkwd.supabase.co; manifest-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0E6A72">
@@ -413,7 +413,7 @@ body{margin:0}
      ===================================================================== */
   function statusOf(l) {
     if (l.status === 'returned') return { cls: 'done', label: 'הוחזר', days: null, kind: 'returned' };
-    if (!validISO(l.dueDate)) return { cls: 'ok', label: 'ללא תאריך', days: null, kind: 'active' };
+    if (!validISO(l.dueDate)) return { cls: 'ok', label: l.validSince ? 'בתוקף' : 'ללא תאריך', days: null, kind: 'active' };
     var d = daysUntil(l.dueDate);
     if (d < 0) { var n = -d; return { cls: 'over', label: n === 1 ? 'באיחור של יום' : 'באיחור של ' + n + ' ימים', days: d, kind: 'overdue' }; }
     if (d === 0) return { cls: 'soon', label: 'מסתיים היום', days: d, kind: 'soon' };
@@ -830,11 +830,30 @@ body{margin:0}
     var m = findMatch(r), d = rowDays(r), p = rowPhone(r), patch = {};
     if (d !== null) {
       var due = addDays(todayISO(), d);
-      if (!m || m.dueDate !== due || m.status === 'returned') { patch.dueDate = due; patch.status = 'active'; patch.returnedAt = null; if (m && m.dueDate !== due) patch.handled = null; }
+      if (!m || m.dueDate !== due || m.status === 'returned') { patch.dueDate = due; patch.status = 'active'; patch.returnedAt = null; patch.validSince = null; if (m && m.dueDate !== due) patch.handled = null; }
     }
     if (p && (!m || cleanPhone(m.phone) !== p)) patch.phone = p;
     if (r.equipment && (!m || !m.equipment)) patch.equipment = String(r.equipment).trim();
     return { match: m, patch: patch, changes: Object.keys(patch).length };
+  }
+  /* Rule from the owner: a customer who was expired / expiring soon and is missing from a NEW validity list has a valid loan. */
+  function absentFromDays() {
+    if (!S.scan[1].rows.length || !S.approve) return [];
+    var names = {};
+    S.scan[1].rows.forEach(function (r) { names[normName(r.name)] = 1; });
+    S.approve.rows.forEach(function (r) { if (r.in1) names[normName(r.name)] = 1; });
+    return S.loans.filter(function (l) { var k = statusOf(l).kind; return l.status !== 'returned' && (k === 'overdue' || k === 'soon') && !names[normName(l.name)]; });
+  }
+  async function markValid(list) {
+    for (var i = 0; i < list.length; i++) await S.store.update('loans', list[i].id, { dueDate: '', handled: null, validSince: todayISO() });
+    return list.length;
+  }
+  function absentPanel(list) {
+    if (!list.length) return '';
+    return '<div class="panel" style="border:2px solid var(--ok)"><h2>' + list.length + ' לקוחות לא מופיעים ברשימת התוקף החדשה</h2>' +
+      '<p class="muted sm" style="margin:0">הם היו פגי תוקף או קרובים לפקיעה, ועכשיו לא ברשימה. לכן ההשאלה שלהם בתוקף: הם יסומנו "בתוקף" וירדו מרשימות הטיפול.</p>' +
+      '<div class="chips">' + list.slice(0, 40).map(function (l) { return '<span class="chip">' + esc(l.name) + '</span>'; }).join('') + (list.length > 40 ? '<span class="chip">ועוד ' + (list.length - 40) + '</span>' : '') + '</div>' +
+      '<button class="btn ok block" data-act="markvalid">סימון ' + list.length + ' הלקוחות כבתוקף</button></div>';
   }
   async function saveRow(r) {
     var pl = rowPlan(r);
@@ -845,11 +864,12 @@ body{margin:0}
 
   Views.approve = function () {
     if (!S.approve) S.approve = { rows: mergeScan() };
-    var rows = S.approve.rows;
+    var rows = S.approve.rows, absent = absentFromDays();
+    if (!rows.length && absent.length) return '<div class="top"><div><h1>אישור המסמכים</h1><p>כל השורות אושרו. נשאר עוד דבר אחד:</p></div></div>' + absentPanel(absent) + '<a class="btn block" href="#scan">חזרה למסמכים</a>';
     if (!rows.length) return backLink('#scan', 'חזרה לסריקה') + '<div class="empty"><p>אין שורות לאישור. סרוק מסמך קודם.</p></div>';
     return '<div class="top"><div><h1>אישור המסמכים</h1><p>כל שורה חוברה ללקוח הקיים לפי השם. נשמר רק מה שהוזן (תוקף או טלפון). אפשר לאשר לקוח אחד או את כולם.</p></div></div>' +
       searchBox('aq', 'חיפוש לקוח לפי שם', '') + '<div class="chips" id="aSum"></div><div id="approveBody" style="display:flex;flex-direction:column;gap:10px">' +
-      rows.map(approveRow).join('') + '</div>' +
+      rows.map(approveRow).join('') + '</div>' + absentPanel(absent) +
       '<div style="display:flex;flex-direction:column;gap:8px"><button class="btn primary block" style="min-height:52px" data-act="approveok" id="aOk">אישור</button><a class="btn block" href="#scan">חזרה לסריקה</a></div>';
   };
   function approveRow(r, i) {
@@ -880,7 +900,8 @@ body{margin:0}
     var sum = document.getElementById('aSum');
     if (sum) sum.innerHTML = '<span class="chip">' + rows.length + ' לקוחות</span><span class="chip" style="background:var(--ok-bg);color:var(--ok)">' + ok + ' תקינים</span>' + (bad ? '<span class="chip" style="background:var(--warn-bg);color:var(--warn)">' + bad + ' לבדיקה</span>' : '');
     var b = document.getElementById('aOk');
-    if (b) { b.textContent = ok ? 'אישור והוספת ' + ok + ' לקוחות' : 'אין שורות תקינות לאישור'; b.classList.toggle('off', !ok); }
+    var nab = absentFromDays().length;
+    if (b) { b.textContent = ok ? 'אישור ' + ok + ' לקוחות' + (nab ? ' וסימון ' + nab + ' כבתוקף' : '') : nab ? 'סימון ' + nab + ' לקוחות כבתוקף' : 'אין שורות תקינות לאישור'; b.classList.toggle('off', !ok && !nab); }
   }
 
   /* ---- admin hub ---- */
@@ -965,7 +986,7 @@ body{margin:0}
       case 'returned': return who + ' סימן שהציוד הוחזר: ' + c;
       case 'handled': return who + ' סימן "טופל, עדיין לא הוחזר": ' + c;
       case 'undo': return who + ' ביטל סימון: ' + c;
-      case 'docs': return who + ' אישר מסמכים: ' + esc(a.count || 0) + ' לקוחות (' + esc(a.created || 0) + ' חדשים, ' + esc(a.updated || 0) + ' עודכנו)';
+      case 'docs': return who + ' אישר מסמכים: ' + esc(a.count || 0) + ' לקוחות (' + esc(a.created || 0) + ' חדשים, ' + esc(a.updated || 0) + ' עודכנו' + (a.valid ? ', ' + esc(a.valid) + ' סומנו בתוקף' : '') + ')';
       case 'cust_add': return who + ' הוסיף לקוח ' + c;
       case 'cust_edit': return who + ' עדכן את ' + c;
       case 'cust_del': return who + ' מחק את ' + c;
@@ -1047,8 +1068,8 @@ body{margin:0}
   }
   async function approveAll() {
     if (!S.approve) return;
-    var rows = S.approve.rows.filter(rowOK), created = 0, updated = 0, done = [];
-    if (!rows.length) return;
+    var rows = S.approve.rows.filter(rowOK), created = 0, updated = 0, valid = 0, done = [], absent = absentFromDays();
+    if (!rows.length && !absent.length) return;
     var ok = await guarded(async function () {
       for (var i = 0; i < rows.length; i++) {
         var res = await saveRow(rows[i]);
@@ -1056,12 +1077,13 @@ body{margin:0}
         else if (res === 'updated') updated++;
         done.push(rows[i]);
       }
+      valid = await markValid(absent);
     }, 'ההוספה נעצרה באמצע. מה שנשמר נשאר שמור. בדוק את הרשימה ונסה שוב.');
     if (!ok) { S.approve.rows = S.approve.rows.filter(function (r) { return done.indexOf(r) === -1; }); render(); return; }
     if (ok) {
-      logAct('docs', { count: rows.length, created: created, updated: updated });
+      logAct('docs', { count: rows.length, created: created, updated: updated, valid: valid });
       S.scan = newScan(); S.approve = null;
-      toast('נוספו ' + created + ' ועודכנו ' + updated); location.hash = '';
+      toast('נוספו ' + created + ' ועודכנו ' + updated + (valid ? ' · ' + valid + ' סומנו בתוקף' : '')); location.hash = '';
       if (!S.me.isAdmin) location.hash = 'handle';
     }
   }
@@ -1098,7 +1120,7 @@ body{margin:0}
     var name = str(x.name, 200).trim(); if (!name) return null;
     var o = { id: x.id, name: name, phone: str(x.phone, 30), equipment: str(x.equipment, 200),
       startDate: validISO(x.startDate) ? x.startDate : '', dueDate: validISO(x.dueDate) ? x.dueDate : '',
-      status: x.status === 'returned' ? 'returned' : 'active', createdAt: str(x.createdAt, 40), returnedAt: str(x.returnedAt, 40) || null, handled: null };
+      status: x.status === 'returned' ? 'returned' : 'active', validSince: validISO(x.validSince) ? x.validSince : null, createdAt: str(x.createdAt, 40), returnedAt: str(x.returnedAt, 40) || null, handled: null };
     if (x.handled && typeof x.handled === 'object' && x.handled.by === S.me.id) o.handled = { at: str(x.handled.at, 40), by: S.me.id, due: validISO(x.handled.due) ? x.handled.due : '' };
     return o;
   }
@@ -1186,6 +1208,13 @@ body{margin:0}
     else if (a === 'toapprove') { if (!(S.scan[1].rows.length || S.scan[2].rows.length)) e.preventDefault(); else S.approve = null; }
     else if (a === 'arem') { var i = Number(t.dataset.i); S.approve.rows.splice(i, 1); render(); }
     else if (a === 'approveok') approveAll();
+    else if (a === 'markvalid') {
+      var ab = absentFromDays(), nv = 0;
+      if (ab.length && await guarded(async function () { nv = await markValid(ab); }, 'הסימון נעצר באמצע. נסה שוב.')) {
+        logAct('docs', { count: 0, created: 0, updated: 0, valid: nv }); toast(nv + ' לקוחות סומנו בתוקף');
+        if (!S.approve.rows.length) { S.scan = newScan(); S.approve = null; location.hash = S.me.isAdmin ? '' : 'handle'; } else render();
+      }
+    }
     else if (a === 'aone') {
       var ai = Number(t.dataset.i), ar = S.approve && S.approve.rows[ai];
       if (!ar || !rowOK(ar)) return;
@@ -1194,7 +1223,7 @@ body{margin:0}
         logAct('docs', { count: 1, created: res1 === 'created' ? 1 : 0, updated: res1 === 'updated' ? 1 : 0 });
         S.approve.rows.splice(S.approve.rows.indexOf(ar), 1);
         toast(res1 === 'created' ? 'נוסף: ' + ar.name : res1 === 'updated' ? 'עודכן: ' + ar.name : 'אין שינוי: ' + ar.name);
-        if (!S.approve.rows.length) { S.scan = newScan(); S.approve = null; location.hash = S.me.isAdmin ? '' : 'handle'; } else render();
+        if (!S.approve.rows.length && !absentFromDays().length) { S.scan = newScan(); S.approve = null; location.hash = S.me.isAdmin ? '' : 'handle'; } else render();
       }
     }
     else if (a === 'awho') { S.actWho = t.dataset.w; fillActivity(); }
