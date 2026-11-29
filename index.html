@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- CSP: only our own scripts run. The inline script hash is refreshed automatically by tools/csp_hash.py (run on deploy). If you add a domain (e.g. scanUrl), add it to connect-src. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-BFjrqPtu/rOKHCQ4017rMycWuwJzkzzOGq7EFnwaAHA='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://nsowyroaazliwlrwtkwd.supabase.co; manifest-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-dEQeB7TML+kNuFx/rtLYikjdveSL7lU6pit367limZU='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://nsowyroaazliwlrwtkwd.supabase.co; manifest-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0E6A72">
@@ -169,6 +169,12 @@ mark { background: var(--warn-bg); color: inherit; border-radius: 3px; padding: 
 
 .overlay { position: fixed; inset: 0; background: var(--scrim); z-index: 40; display: flex; align-items: flex-end; justify-content: center; }
 .sheet { width: 100%; max-width: 560px; max-height: 88vh; overflow-y: auto; background: var(--surface); border-radius: 22px 22px 0 0; padding: 12px 20px calc(20px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 12px; }
+.sheet > * { flex-shrink: 0; }
+.sheet { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.selrow { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.selrow input { width: 24px; height: 24px; flex: none; accent-color: var(--accent); }
+.selbar { position: sticky; bottom: calc(-20px - env(safe-area-inset-bottom, 0px)); margin: 0 -20px calc(-20px - env(safe-area-inset-bottom, 0px)); padding: 12px 20px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--surface); border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.selbar .cnt { font-weight: 700; margin-inline-end: auto; }
 .sheet .grab { align-self: center; width: 44px; height: 5px; border-radius: 3px; background: var(--line); }
 .sheet .hd { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .sheet .hd h1 { font-size: 1.375rem; }
@@ -325,6 +331,10 @@ body{margin:0}
             var cur = chk(await sb.from(col).select('data').eq('id', id).single());
             chk(await sb.from(col).update({ data: Object.assign({}, cur.data, patch) }).eq('id', id));
           }
+          refreshAll();
+        },
+        removeMany: async function (col, ids) {
+          for (var i = 0; i < ids.length; i += 200) chk(await sb.from(col).delete().in('id', ids.slice(i, i + 200)));
           refreshAll();
         },
         remove: async function (col, id) {
@@ -612,6 +622,19 @@ body{margin:0}
   function msgPill(l) {
     if (!can('message') || l.status === 'returned') return '';
     return '<a class="pill" href="#choose-' + esc(l.id) + '" aria-label="שליחת הודעה ל' + esc(l.name) + '">' + svg(P.chat, 16, 2) + 'הודעה</a>';
+  }
+  function selRow(l) {
+    var on = !!S.sel.ids[l.id];
+    return '<label class="item selrow"><input type="checkbox" data-selid="' + esc(l.id) + '"' + (on ? ' checked' : '') + ' aria-label="בחירת ' + esc(l.name) + '">' +
+      '<div class="main"><div class="nm"><span>' + esc(l.name) + '</span></div><div class="sub"><span class="ltr num">' + esc(l.phone || '') + '</span>' + badge(l) + '</div></div></label>';
+  }
+  function selCount() { return Object.keys(S.sel ? S.sel.ids : {}).length; }
+  function selBar(list) {
+    var n = selCount(), all = list.length && list.every(function (l) { return S.sel.ids[l.id]; });
+    return '<div class="selbar"><span class="cnt" id="selCnt">נבחרו ' + n + '</span>' +
+      '<button class="btn small" data-act="selall">' + (all ? 'ביטול הכל' : 'בחירת הכל') + '</button>' +
+      (S.sel.confirm ? '<button class="btn solid-danger small" data-act="seldel2"' + (n ? '' : ' disabled') + '>כן, למחוק ' + n + '</button><button class="btn small" data-act="seldelno">ביטול</button>'
+        : '<button class="btn danger small" data-act="seldel"' + (n ? '' : ' disabled') + '>מחיקה</button>') + '</div>';
   }
   function custRow(l) {
     return '<div class="item"><div class="main"><div class="nm"><span>' + hl(l.name, S.q) + '</span>' + msgPill(l) + '</div>' +
@@ -990,6 +1013,7 @@ body{margin:0}
       case 'cust_add': return who + ' הוסיף לקוח ' + c;
       case 'cust_edit': return who + ' עדכן את ' + c;
       case 'cust_del': return who + ' מחק את ' + c;
+      case 'cust_bulk_del': return who + ' מחק ' + esc(a.count || 0) + ' לקוחות: ' + esc(a.customers || '');
       case 'staff': return who + ' ' + esc(a.note || 'עדכן עובד');
       case 'import': return who + ' שחזר גיבוי: ' + esc(a.count || 0) + ' רשומות';
       default: return who + ' ' + esc(a.type);
@@ -1008,17 +1032,23 @@ body{margin:0}
   /* =====================================================================
      SHEETS (bottom sheets: customer lists, customer form)
      ===================================================================== */
-  function openSheet(s) { S.sheet = s; renderSheet(false); }
-  function closeSheet() { S.sheet = null; $sheet.innerHTML = ''; }
+  function openSheet(s) { S.sheet = s; S.sel = null; renderSheet(false); }
+  function closeSheet() { S.sheet = null; S.sel = null; $sheet.innerHTML = ''; }
   function renderSheet(live) {
     var s = S.sheet;
     if (!s) { $sheet.innerHTML = ''; return; }
     if (live && s.type === 'cust') return;
     if (s.type === 'list') {
       var meta = { all: ['כל ההשאלות הפעילות', active().slice().sort(function (a, b) { return String(a.dueDate || '').localeCompare(String(b.dueDate || '')); })], expired: ['פגות תוקף', byKind('overdue')], soon: ['פגות תוקף ב-' + APP_CONFIG.soonDays + ' הימים הקרובים', byKind('soon')] }[s.k];
-      $sheet.innerHTML = '<div class="overlay" data-act="sheetbg"><div class="sheet" role="dialog" aria-label="' + esc(meta[0]) + '"><div class="grab"></div><div class="hd"><div><h1>' + esc(meta[0]) + '</h1><p class="muted sm" style="margin:2px 0 0">' + meta[1].length + ' לקוחות</p></div><button class="iconbtn" data-act="sheetx" aria-label="סגירה">' + svg(P.x, 20, 2) + '</button></div>' +
-        (meta[1].length ? '<div class="list">' + meta[1].map(custRow).join('') + '</div>' : '<div class="empty"><p>אין לקוחות ברשימה הזו.</p></div>') +
-        (can('view') ? '<a class="btn primary block" href="#handle" data-act="sheetx">לטיפול בהשאלות</a>' : '') + '</div></div>';
+      var old = $sheet.querySelector('.sheet'), top = old ? old.scrollTop : 0, list = meta[1];
+      if (S.sel) { var keep = {}; list.forEach(function (l) { if (S.sel.ids[l.id]) keep[l.id] = 1; }); S.sel.ids = keep; }
+      S.sheetList = list;
+      $sheet.innerHTML = '<div class="overlay" data-act="sheetbg"><div class="sheet" role="dialog" aria-label="' + esc(meta[0]) + '"><div class="grab"></div><div class="hd"><div><h1>' + esc(meta[0]) + '</h1><p class="muted sm" style="margin:2px 0 0">' + list.length + ' לקוחות</p></div>' +
+        '<div style="display:flex;gap:8px">' + (can('docs') && list.length ? '<button class="btn small" data-act="selmode">' + (S.sel ? 'סיום בחירה' : 'בחירה') + '</button>' : '') +
+        '<button class="iconbtn" data-act="sheetx" aria-label="סגירה">' + svg(P.x, 20, 2) + '</button></div></div>' +
+        (list.length ? '<div class="list">' + list.map(S.sel ? selRow : custRow).join('') + '</div>' : '<div class="empty"><p>אין לקוחות ברשימה הזו.</p></div>') +
+        (S.sel ? selBar(list) : (can('view') ? '<a class="btn primary block" href="#handle" data-act="sheetx">לטיפול בהשאלות</a>' : '')) + '</div></div>';
+      if (top) $sheet.querySelector('.sheet').scrollTop = top;
       return;
     }
     if (s.type === 'cust') {
@@ -1173,6 +1203,22 @@ body{margin:0}
     if (a === 'sheet') openSheet({ type: 'list', k: t.dataset.k });
     else if (a === 'cust') { if (can('docs')) openSheet({ type: 'cust', id: id || '', del: false }); }
     else if (a === 'dueplus') { var due = document.getElementById('c-due'); due.value = addDays(todayISO(), Number(t.dataset.n)); }
+    else if (a === 'selmode') { S.sel = S.sel ? null : { ids: {}, confirm: false }; renderSheet(true); }
+    else if (a === 'selall') {
+      var lst = S.sheetList || [], allOn = lst.every(function (l) { return S.sel.ids[l.id]; });
+      S.sel.ids = {}; if (!allOn) lst.forEach(function (l) { S.sel.ids[l.id] = 1; });
+      S.sel.confirm = false; renderSheet(true);
+    }
+    else if (a === 'seldel') { S.sel.confirm = true; renderSheet(true); }
+    else if (a === 'seldelno') { S.sel.confirm = false; renderSheet(true); }
+    else if (a === 'seldel2') {
+      var ids = Object.keys(S.sel.ids), names = ids.map(function (i) { var x = getLoan(i); return x ? x.name : ''; });
+      if (!ids.length || !can('docs')) return;
+      if (await guarded(function () { return S.store.removeMany('loans', ids); }, 'המחיקה נכשלה. נסה שוב.')) {
+        logAct('cust_bulk_del', { count: ids.length, customers: names.slice(0, 30).join(', ') });
+        toast('נמחקו ' + ids.length + ' לקוחות'); S.sel = null; renderSheet(true);
+      }
+    }
     else if (a === 'custdel') { S.sheet.del = true; renderSheet(false); }
     else if (a === 'custdelno') { S.sheet.del = false; renderSheet(false); }
     else if (a === 'custdel2') {
@@ -1282,6 +1328,12 @@ body{margin:0}
   });
   document.addEventListener('change', function (e) {
     var t = e.target;
+    if (t.dataset && t.dataset.selid && S.sel) {
+      if (t.checked) S.sel.ids[t.dataset.selid] = 1; else delete S.sel.ids[t.dataset.selid];
+      S.sel.confirm = false;
+      var bar = $sheet.querySelector('.selbar'); if (bar) bar.outerHTML = selBar(S.sheetList || []);
+      return;
+    }
     if (t.dataset && t.dataset.scan) { var f = t.files; doScan(Number(t.dataset.scan), f); t.value = ''; }
     else if (t.dataset && t.dataset.nperm && S.ndraft) {
       var np = S.ndraft.perms; np[t.dataset.nperm] = t.checked;
