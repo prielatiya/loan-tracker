@@ -52,7 +52,7 @@ begin
       ('view_mark',       gen_random_uuid(), 'authenticated', 'active',   false, true,  false, true,  false),
       ('view_docs',       gen_random_uuid(), 'authenticated', 'active',   false, true,  false, false, true),
       ('view_msg_mark',   gen_random_uuid(), 'authenticated', 'active',   false, true,  true,  true,  false),
-      ('admin',           gen_random_uuid(), 'authenticated', 'active',   true,  false, false, false, false);
+      ('admin',           gen_random_uuid(), 'authenticated', 'active',   true,  true,  false, false, false);
 
     -- test users (the signup trigger creates their profiles as pending)
     insert into auth.users (id, aud, role, email, raw_user_meta_data)
