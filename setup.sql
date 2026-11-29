@@ -151,3 +151,8 @@ alter table public.activity add constraint activity_id_format check (id ~ '^[A-Z
 -- 6. Helper functions: not callable by anonymous visitors.
 revoke execute on function public.me_ok(), public.is_admin(), public.has_perm(text) from public, anon;
 grant execute on function public.me_ok(), public.is_admin(), public.has_perm(text) to authenticated;
+
+-- ===== supabase/migrations/20261129010000_service_role_grants.sql =====
+-- The admin-users Edge Function runs as service_role. Give it only what it needs.
+grant select, update on public.profiles to service_role;
+grant insert on public.activity to service_role;

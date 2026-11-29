@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- CSP: only our own scripts run. The inline script hash is refreshed automatically by tools/csp_hash.py (run on deploy). If you add a domain (e.g. scanUrl), add it to connect-src. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-Q8A5AdP1zoU+FiAd5IiEbrxS/K03vzZL9sHpubiQRmI='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://nsowyroaazliwlrwtkwd.supabase.co; manifest-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-OJW1iLNI4vYgs7CXmX4pn+4SBvYYTL/kXaECZLVhEXE='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://nsowyroaazliwlrwtkwd.supabase.co; manifest-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0E6A72">
@@ -191,6 +191,7 @@ body{margin:0}
     supabaseKey: 'sb_publishable_Z1Y01vjn1Q-ioyvNDANJMw_I2II9sG1',        // המפתח הציבורי (anon / publishable)
     scanUrl: '',            // כתובת פונקציית הסריקה (אופציונלי), ראה README
     emailDomain: 'loans.example.com', // מתחבר לשם משתמש. אין שליחת מייל
+    allowSignup: false,     // עובדים לא נרשמים בעצמם: המנהל יוצר להם משתמש (ניהול ← עובדים והרשאות)
     soonDays: 14, backupFormat: 'loan-tracker/v1'
   };
   var PERMS = [
@@ -441,6 +442,30 @@ body{margin:0}
     for (var k in extra) d[k] = extra[k];
     try { await S.store.set('activity', newId(), d); } catch (e) {}
   }
+  /* Admin-only server function: create employee / reset password (supabase/functions/admin-users). */
+  async function adminCall(body) {
+    var ses = (await sb.auth.getSession()).data.session;
+    if (!ses) throw { code: 'unauthorized' };
+    var r = await fetch(APP_CONFIG.supabaseUrl + '/functions/v1/admin-users', { method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + ses.access_token, 'apikey': APP_CONFIG.supabaseKey },
+      body: JSON.stringify(body) });
+    var j = await r.json().catch(function () { return {}; });
+    if (!r.ok) throw { code: j.error || 'failed' };
+    return j;
+  }
+  function adminErr(e) {
+    var c = e && e.code;
+    return c === 'taken' ? 'שם המשתמש כבר תפוס. בחר שם אחר.' : c === 'weak_password' ? 'הסיסמה צריכה לפחות 10 תווים, עם אותיות וספרות.' :
+      c === 'bad_request' ? 'בדוק את השם ואת שם המשתמש (3 עד 30 תווים באנגלית, ספרות, נקודה, קו תחתון או מקף).' :
+      c === 'forbidden' || c === 'unauthorized' ? 'אין הרשאה. התחבר מחדש כמנהל.' : 'הפעולה נכשלה. נסה שוב.';
+  }
+  function genPassword() {
+    var L = 'abcdefghjkmnpqrstuvwxyz', D = '23456789', all = L + L.toUpperCase() + D, a = new Uint32Array(12), out = '';
+    crypto.getRandomValues(a);
+    for (var i = 0; i < 12; i++) out += all[a[i] % all.length];
+    return /[a-zA-Z]/.test(out) && /\d/.test(out) ? out : genPassword();
+  }
+
   async function guarded(fn, failMsg) {
     if (S.busy) return false;
     S.busy = true;
@@ -460,7 +485,7 @@ body{margin:0}
     else r = { v: h };
     return r;
   }
-  var NEED = { main: 'admin', handle: 'view', choose: 'message', scan: 'docs', approve: 'docs', templates: 'admin', admin: 'admin', staff: 'admin', staffedit: 'admin', activity: 'admin' };
+  var NEED = { main: 'admin', handle: 'view', choose: 'message', scan: 'docs', approve: 'docs', templates: 'admin', admin: 'admin', staff: 'admin', staffnew: 'admin', staffedit: 'admin', activity: 'admin' };
   function allowed(v) { var n = NEED[v]; if (!n) return false; if (n === 'admin') return S.me.isAdmin; return can(n); }
 
   function nav(active) {
@@ -469,7 +494,7 @@ body{margin:0}
     if (S.me.isAdmin) items.push(['main', 'ראשי', P.home, '#', true]);
     if (can('view')) items.push(['handle', 'טיפול בהשאלות', P.list, '#handle', false]);
     if (S.me.isAdmin) items.push(['admin', 'ניהול', P.shield, '#admin', false]);
-    var map = { approve: 'scan', choose: 'handle', templates: 'main', staff: 'admin', staffedit: 'admin', activity: 'admin' };
+    var map = { approve: 'scan', choose: 'handle', templates: 'main', staff: 'admin', staffnew: 'admin', staffedit: 'admin', activity: 'admin' };
     var cur = map[active] || active;
     if (!items.length) return '';
     return '<nav class="nav" aria-label="ניווט ראשי"><div class="navin">' + items.map(function (it) {
@@ -484,7 +509,7 @@ body{margin:0}
     var r = route();
     S.route = r.v;
     var key = r.v + ':' + (r.id || '');
-    if (render.last !== key) { window.scrollTo(0, 0); S.markOpen = null; S.tplDel = false; S.sdel = false; S.tplDraft = null; S.sdraft = null; }
+    if (render.last !== key) { window.scrollTo(0, 0); S.markOpen = null; S.tplDel = false; S.sdel = false; S.tplDraft = null; S.sdraft = null; S.rpass = null; if (r.v !== 'staffnew') { S.ndraft = null; S.created = null; } }
     render.last = key;
     if (!S.ready) { $app.innerHTML = '<div class="empty"><div class="spin"></div><p>טוען…</p></div>'; $nav.innerHTML = ''; return; }
     if (S.dbMissing) { $app.innerHTML = '<div class="note err">האפליקציה עוד לא הוגדרה. מלא כתובת ומפתח של Supabase בראש הקובץ (APP_CONFIG), ראה README.</div>'; $nav.innerHTML = ''; return; }
@@ -514,7 +539,7 @@ body{margin:0}
       '<div class="field"><label for="a-pass">סיסמה' + (reg ? ' (לפחות 10 תווים, אותיות וספרות)' : '') + '</label><input class="inp ltr" style="text-align:right" id="a-pass" name="password" type="password" autocomplete="' + (reg ? 'new-password' : 'current-password') + '"></div>' +
       (S.authErr ? '<div class="note err">' + esc(S.authErr) + '</div>' : '') +
       '<button class="btn primary block" style="min-height:52px" type="submit"' + (S.authBusy ? ' disabled' : '') + '>' + (reg ? 'הרשמה' : 'כניסה') + '</button></form>' +
-      '<button class="btn block" data-act="authmode">' + (reg ? 'יש לי כבר משתמש' : 'עובד חדש? הרשמה') + '</button>' +
+      (APP_CONFIG.allowSignup || reg ? '<button class="btn block" data-act="authmode">' + (reg ? 'יש לי כבר משתמש' : 'עובד חדש? הרשמה') + '</button>' : '<p class="muted sm" style="margin:0">עובד חדש? את שם המשתמש והסיסמה מקבלים מהמנהל.</p>') +
       (reg ? '<p class="muted sm" style="margin:0">אחרי ההרשמה המנהל צריך לאשר אותך לפני שתוכל להשתמש באפליקציה.</p>' : '');
   }
   async function doAuth(form) {
@@ -768,6 +793,7 @@ body{margin:0}
         return '<div class="item"><div class="main"><div class="nm">' + esc(nameOf(p.id)) + '</div><div class="sub">ביקש גישה ' + esc(fmtTime(p.requestedAt)) + '</div></div><div class="acts"><button class="btn ok small" data-act="approvest" data-id="' + esc(p.id) + '">אישור</button><button class="btn small" data-act="rejectst" data-id="' + esc(p.id) + '">דחייה</button></div></div>';
       }).join('') + '</div>';
     }
+    h += '<a class="btn primary block" style="min-height:52px" href="#staffnew">' + svg(P.plus, 18, 2) + 'הוספת עובד</a>';
     h += '<h2>עובדים</h2>';
     if (!S.staff.length) h += '<div class="empty"><p>עוד אין עובדים. עובד חדש נרשם בעצמו במסך הכניסה, ובקשתו תופיע כאן לאישור.</p></div>';
     else h += '<div class="list">' + S.staff.map(function (s) {
@@ -775,6 +801,27 @@ body{margin:0}
       return '<a class="item" href="#staffedit-' + esc(s.id) + '"><div class="main"><div class="nm"' + (s.status !== 'active' ? ' style="color:var(--muted)"' : '') + '>' + esc(nameOf(s.id)) + '</div><div class="sub">' + (chips || '<span>ללא הרשאות</span>') + '</div></div>' + svg(P.chev, 20, 2) + '</a>';
     }).join('') + '</div>';
     return h;
+  };
+  Views.staffnew = function () {
+    var c = S.created;
+    if (c) {
+      return backLink('#staff', 'חזרה לעובדים') + '<h1>העובד נוצר</h1>' +
+        '<div class="note info">מסור לעובד את הפרטים האלה. הסיסמה מוצגת רק עכשיו. כדאי שהעובד ישמור אותה במקום בטוח.</div>' +
+        '<div class="panel"><div><span class="muted sm">שם</span><div><b>' + esc(c.name) + '</b></div></div>' +
+        '<div><span class="muted sm">שם משתמש</span><div class="ltr num" style="text-align:right;font-size:1.25rem"><b>' + esc(c.username) + '</b></div></div>' +
+        '<div><span class="muted sm">סיסמה זמנית</span><div class="ltr num" style="text-align:right;font-size:1.25rem"><b>' + esc(c.password) + '</b></div></div>' +
+        '<div><span class="muted sm">כתובת האתר</span><div class="ltr" style="text-align:right">' + esc(location.origin + location.pathname) + '</div></div></div>' +
+        '<button class="btn block" data-act="copycreds">העתקת הפרטים</button><a class="btn primary block" href="#staff" data-act="createddone">סיום</a>';
+    }
+    var d = S.ndraft || (S.ndraft = { name: '', username: '', password: genPassword(), perms: Object.assign({}, DEFAULT_PERMS) });
+    return backLink('#staff', 'חזרה לעובדים') + '<h1>הוספת עובד</h1><p class="muted sm" style="margin:0">אתה בוחר לעובד שם משתמש וסיסמה זמנית, והוא נכנס איתם.</p>' +
+      '<form id="newStaffForm" class="panel" autocomplete="off">' +
+      '<div class="field"><label for="n-name">שם מלא</label><input class="inp" id="n-name" name="name" value="' + esc(d.name) + '"></div>' +
+      '<div class="field"><label for="n-user">שם משתמש (אנגלית, ספרות, נקודה, קו תחתון)</label><input class="inp ltr" style="text-align:right" id="n-user" name="username" autocapitalize="none" autocorrect="off" spellcheck="false" value="' + esc(d.username) + '"></div>' +
+      '<div class="field"><label for="n-pass">סיסמה זמנית (לפחות 10 תווים, אותיות וספרות)</label><div class="pair keep"><input class="inp ltr" style="text-align:right" id="n-pass" name="password" value="' + esc(d.password) + '"><button type="button" class="btn small" data-act="genpass" data-for="n-pass">סיסמה חדשה</button></div></div>' +
+      '<h2>מה העובד רשאי לעשות</h2><div class="list">' + PERMS.map(function (p) { return '<label class="perm"><span class="t"><span style="font-size:1rem;font-weight:500">' + p[1] + '</span><span>' + p[2] + '</span></span><input type="checkbox" data-nperm="' + p[0] + '"' + (d.perms[p[0]] ? ' checked' : '') + '></label>'; }).join('') + '</div>' +
+      '<p class="sm" id="n-err" style="color:var(--danger);margin:0;min-height:1.2em"></p>' +
+      '<button class="btn primary block" style="min-height:52px" type="submit">יצירת העובד</button></form>';
   };
   Views.staffedit = function (r) {
     var s = null; for (var i = 0; i < S.staff.length; i++) if (S.staff[i].id === r.id) s = S.staff[i];
@@ -785,6 +832,10 @@ body{margin:0}
       '<div class="note info">העובד נכנס עם שם המשתמש שבחר. לאיפוס סיסמה: Supabase ← Authentication ← Users.</div><h2>מה העובד רשאי לעשות</h2>' +
       '<div class="list">' + PERMS.map(function (p) { return '<label class="perm"><span class="t"><span style="font-size:1rem;font-weight:500">' + p[1] + '</span><span>' + p[2] + '</span></span><input type="checkbox" data-perm="' + p[0] + '"' + (d.perms[p[0]] ? ' checked' : '') + '></label>'; }).join('') + '</div>' +
       '<button class="btn primary block" style="min-height:52px" data-act="staffsave" data-id="' + esc(s.id) + '">שמירה</button>' +
+      '<div class="panel"><h2>איפוס סיסמה</h2><p class="muted sm" style="margin:0">אם העובד שכח את הסיסמה: קבע סיסמה חדשה ומסור לו אותה.</p>' +
+      '<div class="pair keep"><input class="inp ltr" style="text-align:right" id="r-pass" aria-label="סיסמה חדשה" value="' + esc(S.rpass || (S.rpass = genPassword())) + '"><button type="button" class="btn small" data-act="genpass" data-for="r-pass">סיסמה חדשה</button></div>' +
+      '<p class="sm" id="r-msg" style="margin:0;min-height:1.2em"></p>' +
+      '<button class="btn block" data-act="resetpass" data-id="' + esc(s.id) + '">איפוס הסיסמה</button></div>' +
       (s.status === 'active' ? '<button class="btn danger block" data-act="staffoff" data-id="' + esc(s.id) + '">השבתת העובד</button>' : '<button class="btn block" data-act="staffon" data-id="' + esc(s.id) + '">הפעלה מחדש</button>') +
       (S.sdel ? '<div class="chips"><button class="btn solid-danger" data-act="staffdel2" data-id="' + esc(s.id) + '">כן, להסיר לגמרי</button><button class="btn" data-act="staffdelno">ביטול</button></div>' : '<button class="btn danger block" style="border-style:dashed" data-act="staffdel">הסרת העובד</button>');
   };
@@ -971,6 +1022,19 @@ body{margin:0}
     } catch (e) { msg.textContent = 'לא ניתן לקרוא את הקובץ.'; }
   }
 
+  async function createStaff(form) {
+    var fd = new FormData(form), d = S.ndraft, err = document.getElementById('n-err');
+    d.name = String(fd.get('name') || '').trim(); d.username = String(fd.get('username') || '').trim().toLowerCase(); d.password = String(fd.get('password') || '').trim();
+    var msg = !d.name ? 'חסר שם מלא.' : !Auth.validUser(d.username) ? 'שם משתמש: 3 עד 30 תווים באנגלית, ספרות, נקודה, קו תחתון או מקף.' : Auth.passErr(d.password);
+    if (msg) { err.textContent = msg; return; }
+    err.textContent = '';
+    var res = null, fail = null;
+    await guarded(async function () { try { res = await adminCall({ action: 'create', name: d.name, username: d.username, password: d.password, perms: d.perms }); } catch (x) { fail = x; } });
+    if (fail || !res) { err.textContent = adminErr(fail); return; }
+    S.created = { name: d.name, username: d.username, password: d.password }; S.ndraft = null;
+    toast('העובד נוצר'); render();
+  }
+
   /* =====================================================================
      EVENTS
      ===================================================================== */
@@ -1024,6 +1088,22 @@ body{margin:0}
     else if (a === 'rejectst') { if (await guarded(function () { return S.store.remove('pending', id); })) toast('הבקשה נדחתה'); }
     else if (a === 'staffsave') { var sd = S.sdraft; if (await guarded(function () { return S.store.update('staff', id, { perms: sd.perms }); })) { logAct('staff', { note: 'עדכן הרשאות: ' + nameOf(id) }); toast('ההרשאות נשמרו'); location.hash = 'staff'; } }
     else if (a === 'staffoff' || a === 'staffon') { if (await guarded(function () { return S.store.update('staff', id, { status: a === 'staffoff' ? 'disabled' : 'active' }); })) { logAct('staff', { note: (a === 'staffoff' ? 'השבית עובד: ' : 'הפעיל עובד: ') + nameOf(id) }); toast('עודכן'); } }
+    else if (a === 'genpass') { var gi = document.getElementById(t.dataset.for); if (gi) { gi.value = genPassword(); if (S.ndraft && t.dataset.for === 'n-pass') S.ndraft.password = gi.value; } }
+    else if (a === 'copycreds') {
+      var cc = S.created; if (!cc) return;
+      var txt = 'כתובת: ' + location.origin + location.pathname + '\nשם משתמש: ' + cc.username + '\nסיסמה: ' + cc.password;
+      try { await navigator.clipboard.writeText(txt); toast('הפרטים הועתקו'); } catch (x) { toast('לא הצלחתי להעתיק. העתק ידנית.'); }
+    }
+    else if (a === 'createddone') { S.created = null; S.ndraft = null; }
+    else if (a === 'resetpass') {
+      var rp = document.getElementById('r-pass'), rm = document.getElementById('r-msg'), pw = rp ? rp.value.trim() : '';
+      if (Auth.passErr(pw)) { rm.style.color = 'var(--danger)'; rm.textContent = Auth.passErr(pw); return; }
+      rm.style.color = ''; rm.textContent = 'מאפס…';
+      var okr = false, er = null;
+      await guarded(async function () { try { await adminCall({ action: 'reset', id: id, password: pw }); okr = true; } catch (x) { er = x; } });
+      rm.style.color = okr ? 'var(--ok)' : 'var(--danger)';
+      rm.textContent = okr ? 'הסיסמה אופסה. מסור לעובד את הסיסמה: ' + pw : adminErr(er);
+    }
     else if (a === 'staffdel') { S.sdel = true; render(); }
     else if (a === 'staffdelno') { S.sdel = false; render(); }
     else if (a === 'staffdel2') { if (await guarded(function () { return S.store.remove('staff', id); })) { logAct('staff', { note: 'הסיר עובד: ' + nameOf(id) }); toast('העובד הוסר'); location.hash = 'staff'; } }
@@ -1058,6 +1138,12 @@ body{margin:0}
   document.addEventListener('change', function (e) {
     var t = e.target;
     if (t.dataset && t.dataset.scan) { var f = t.files; doScan(Number(t.dataset.scan), f); t.value = ''; }
+    else if (t.dataset && t.dataset.nperm && S.ndraft) {
+      var np = S.ndraft.perms; np[t.dataset.nperm] = t.checked;
+      if (t.dataset.nperm === 'view' && !t.checked) { np.message = np.mark = np.docs = false; }
+      else if (t.dataset.nperm !== 'view' && t.checked) np.view = true;
+      Array.prototype.forEach.call(document.querySelectorAll('[data-nperm]'), function (c) { c.checked = !!np[c.dataset.nperm]; });
+    }
     else if (t.dataset && t.dataset.perm && S.sdraft) {
       // Every other permission needs "view" (enforced in the database too).
       var pp = S.sdraft.perms; pp[t.dataset.perm] = t.checked;
@@ -1071,6 +1157,7 @@ body{margin:0}
     e.preventDefault();
     if (e.target.id === 'custForm') saveCust(e.target);
     else if (e.target.id === 'authForm') doAuth(e.target);
+    else if (e.target.id === 'newStaffForm') createStaff(e.target);
     else if (e.target.id === 'adminSearch') { S.actQ = document.getElementById('aq2').value; S.actWho = ''; location.hash = 'activity'; }
   });
   function tplPreview() { var el = document.getElementById('t-prev'); if (el && S.tplDraft) el.textContent = S.tplDraft.text.indexOf('{שם}') === -1 ? 'אין בנוסח מקום לשם הלקוח. אפשר להוסיף {שם}.' : 'במקום {שם} יופיע שם הלקוח.'; }
