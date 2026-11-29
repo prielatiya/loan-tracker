@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- CSP: only our own scripts run. The inline script hash is refreshed automatically by tools/csp_hash.py (run on deploy). If you add a domain (e.g. scanUrl), add it to connect-src. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-JS7LbpRU6nsWP4+OyokxYR+ZoyzgXmZdSce8ckAILpc='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://nsowyroaazliwlrwtkwd.supabase.co; manifest-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-xeVrPBYAtAC2uBwyWpLkJZc2ITXG8dc8yOQLJYIYuD4='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://nsowyroaazliwlrwtkwd.supabase.co; manifest-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0E6A72">
@@ -303,7 +303,8 @@ body{margin:0}
   }
   var Backends = {
     supabase: async function () {
-      if (!APP_CONFIG.supabaseUrl || !APP_CONFIG.supabaseKey || !window.supabase) return null;
+      if (!APP_CONFIG.supabaseUrl || !APP_CONFIG.supabaseKey) return null;
+      if (!window.supabase) return 'nolib'; // the library did not load or this browser is too old to run it
       sb = window.supabase.createClient(APP_CONFIG.supabaseUrl, APP_CONFIG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true } });
       var subs = [];
       var FETCH = {
@@ -578,6 +579,7 @@ body{margin:0}
     if (render.last !== key) { window.scrollTo(0, 0); S.markOpen = null; S.tplDel = false; S.sdel = false; S.tplDraft = null; S.sdraft = null; S.rpass = null; if (r.v !== 'staffnew') { S.ndraft = null; S.created = null; } }
     render.last = key;
     if (!S.ready) { $app.innerHTML = '<div class="empty"><div class="spin"></div><p>טוען…</p></div>'; $nav.innerHTML = ''; return; }
+    if (S.libMissing) { $app.innerHTML = '<div class="note err"><b>לא ניתן לפתוח את האפליקציה בדפדפן הזה.</b><br>כנראה שגרסת המערכת במכשיר ישנה מדי (צריך iOS / iPadOS 14 ומעלה), או שאין חיבור לאינטרנט. נסה לעדכן את המכשיר: הגדרות ← כללי ← עדכון תוכנה.</div><p class="muted sm ltr" style="text-align:right;overflow-wrap:anywhere">' + esc(navigator.userAgent) + '</p><button class="btn" data-act="reload">ניסיון נוסף</button>'; $nav.innerHTML = ''; return; }
     if (S.dbMissing) { $app.innerHTML = '<div class="note err">האפליקציה עוד לא הוגדרה. מלא כתובת ומפתח של Supabase בראש הקובץ (APP_CONFIG), ראה README.</div>'; $nav.innerHTML = ''; return; }
     if (!S.signedIn) { $app.innerHTML = authView(); $nav.innerHTML = ''; return; }
     if (!S.me.isAdmin && S.me.status !== 'active') {
@@ -1406,6 +1408,7 @@ body{margin:0}
     else if (a === 'staffdelno') { S.sdel = false; render(); }
     else if (a === 'staffdel2') { if (await guarded(function () { return S.store.remove('staff', id); })) { logAct('staff', { note: 'הסיר עובד: ' + nameOf(id) }); toast('העובד הוסר'); location.hash = 'staff'; } }
     else if (a === 'export') doExport();
+    else if (a === 'reload') { location.reload(); }
     else if (a === 'logout') { try { await Auth.logout(); } catch (x) {} location.reload(); }
     else if (a === 'authmode') { S.authMode = S.authMode === 'login' ? 'register' : 'login'; S.authErr = ''; render(); }
     else if (a === 'recheck') { var m2 = await Auth.loadMe().catch(function () { return null; }); if (m2) { S.me = m2; if (m2.status === 'active') startSubs(); } render(); }
@@ -1527,6 +1530,7 @@ body{margin:0}
     render();
     var make = Backends.supabase;
     S.store = await make();
+    if (S.store === 'nolib') { S.store = null; S.libMissing = true; S.ready = true; render(); return; }
     if (!S.store) { S.dbMissing = true; S.ready = true; render(); return; }
     await Scanner.init();
     var me = await Auth.loadMe().catch(function () { return null; });
