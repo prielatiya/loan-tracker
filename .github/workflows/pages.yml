@@ -19,7 +19,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Stage site
-        run: mkdir _site && cp index.html _site/
+        run: |
+          mkdir -p _site/vendor
+          cp index.html _site/
+          cp vendor/*.js _site/vendor/
+          python3 tools/csp_hash.py _site/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -2,6 +2,9 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
+<!-- CSP: only our own scripts run. The inline script hash is refreshed automatically by tools/csp_hash.py (run on deploy). If you add a domain (e.g. scanUrl), add it to connect-src. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-Q8A5AdP1zoU+FiAd5IiEbrxS/K03vzZL9sHpubiQRmI='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://nsowyroaazliwlrwtkwd.supabase.co; manifest-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0E6A72">
 <meta name="mobile-web-app-capable" content="yes">
@@ -174,7 +177,7 @@ body{margin:0}
 <div id="sheetHost"></div>
 <div class="toast" id="toast" hidden role="status"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="vendor/supabase-js-2.45.4.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o"></script>
 <script>
 (function () {
   'use strict';
@@ -274,7 +277,16 @@ body{margin:0}
       sb = window.supabase.createClient(APP_CONFIG.supabaseUrl, APP_CONFIG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true } });
       var subs = [];
       var FETCH = {
-        loans: async function () { return chk(await sb.from('loans').select('id,data').range(0, 4999)).map(function (r) { return Object.assign({}, r.data, { id: r.id }); }); },
+        loans: async function () {
+          // Supabase returns at most 1000 rows per request, so read in pages.
+          var all = [], PAGE = 1000;
+          for (var from = 0; from < 50000; from += PAGE) {
+            var part = chk(await sb.from('loans').select('id,data').order('id').range(from, from + PAGE - 1));
+            all = all.concat(part);
+            if (part.length < PAGE) break;
+          }
+          return all.map(function (r) { return Object.assign({}, r.data, { id: r.id }); });
+        },
         templates: async function () { return chk(await sb.from('templates').select('id,data')).map(function (r) { return Object.assign({}, r.data, { id: r.id }); }); },
         activity: async function () { return chk(await sb.from('activity').select('id,at,staff_id,data').order('at', { ascending: false }).limit(300)).map(function (r) { return Object.assign({}, r.data, { id: r.id, at: r.at, staffId: r.staff_id }); }); },
         staff: async function () { return chk(await sb.from('profiles').select('*').in('status', ['active', 'disabled'])).map(prof2staff); },
@@ -293,7 +305,7 @@ body{margin:0}
         subscribe: function (col, cb, onErr) { var s = { col: col, cb: cb, onErr: onErr || function () {}, alive: true, last: null }; subs.push(s); run(s); return function () { s.alive = false; }; },
         set: async function (col, id, data) {
           if (col === 'loans' || col === 'templates') chk(await sb.from(col).upsert({ id: id, data: data }));
-          else if (col === 'activity') { var d = Object.assign({}, data), at = d.at, st = d.staffId; delete d.at; delete d.staffId; chk(await sb.from('activity').insert({ id: id, at: at, staff_id: st, data: d })); }
+          else if (col === 'activity') { var d = Object.assign({}, data); delete d.at; delete d.staffId; chk(await sb.from('activity').insert({ id: id, data: d })); } // time and author are set by the server
           else if (col === 'staff') chk(await sb.from('profiles').update(staffPatch(data)).eq('id', id));
           else throw new Error('bad collection');
           refreshAll();
@@ -322,6 +334,8 @@ body{margin:0}
   var Auth = {
     email: function (u) { return u + '@' + APP_CONFIG.emailDomain; },
     validUser: function (u) { return /^[a-z0-9._-]{3,30}$/.test(u); },
+    PASS_MIN: 10,
+    passErr: function (p) { return p.length < this.PASS_MIN || !/[a-zA-Z]/.test(p) || !/\d/.test(p) ? 'הסיסמה צריכה לפחות ' + this.PASS_MIN + ' תווים, עם אותיות וספרות.' : ''; },
     login: async function (u, p) { var r = await sb.auth.signInWithPassword({ email: this.email(u), password: p }); if (r.error) throw r.error; },
     register: async function (u, p, name) {
       var r = await sb.auth.signUp({ email: this.email(u), password: p, options: { data: { username: u, full_name: name } } });
@@ -343,7 +357,7 @@ body{margin:0}
       if (c === 'confirm') return 'בהגדרות Supabase צריך לכבות Confirm email (ראה README).';
       if (/invalid login/i.test(m)) return 'שם משתמש או סיסמה שגויים.';
       if (/already registered|already been registered/i.test(m)) return 'שם המשתמש כבר תפוס.';
-      if (/password/i.test(m)) return 'הסיסמה חלשה מדי.';
+      if (/password/i.test(m)) return 'הסיסמה חלשה מדי. לפחות 10 תווים, עם אותיות וספרות.';
       if (/rate|too many/i.test(m)) return 'יותר מדי ניסיונות. נסה שוב בעוד כמה דקות.';
       if (/fetch|network/i.test(m)) return 'אין חיבור לאינטרנט.';
       return 'הפעולה נכשלה. נסה שוב.';
@@ -497,7 +511,7 @@ body{margin:0}
       '<form id="authForm" class="panel" autocomplete="on">' +
       (reg ? '<div class="field"><label for="a-name">שם מלא</label><input class="inp" id="a-name" name="name" autocomplete="name" value="' + esc(S.authName) + '"></div>' : '') +
       '<div class="field"><label for="a-user">שם משתמש (אנגלית, ספרות, נקודה, קו תחתון)</label><input class="inp ltr" style="text-align:right" id="a-user" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" value="' + esc(S.authUser) + '"></div>' +
-      '<div class="field"><label for="a-pass">סיסמה (לפחות 6 תווים)</label><input class="inp ltr" style="text-align:right" id="a-pass" name="password" type="password" autocomplete="' + (reg ? 'new-password' : 'current-password') + '"></div>' +
+      '<div class="field"><label for="a-pass">סיסמה' + (reg ? ' (לפחות 10 תווים, אותיות וספרות)' : '') + '</label><input class="inp ltr" style="text-align:right" id="a-pass" name="password" type="password" autocomplete="' + (reg ? 'new-password' : 'current-password') + '"></div>' +
       (S.authErr ? '<div class="note err">' + esc(S.authErr) + '</div>' : '') +
       '<button class="btn primary block" style="min-height:52px" type="submit"' + (S.authBusy ? ' disabled' : '') + '>' + (reg ? 'הרשמה' : 'כניסה') + '</button></form>' +
       '<button class="btn block" data-act="authmode">' + (reg ? 'יש לי כבר משתמש' : 'עובד חדש? הרשמה') + '</button>' +
@@ -508,7 +522,8 @@ body{margin:0}
     var fd = new FormData(form), u = String(fd.get('username') || '').trim().toLowerCase(), p = String(fd.get('password') || ''), n = String(fd.get('name') || '').trim(), reg = S.authMode === 'register', err = '';
     S.authUser = u; S.authName = n;
     if (!Auth.validUser(u)) err = 'שם משתמש: 3 עד 30 תווים באנגלית, ספרות, נקודה, קו תחתון או מקף.';
-    else if (p.length < 6) err = 'הסיסמה צריכה להיות לפחות 6 תווים.';
+    else if (!p) err = 'חסרה סיסמה.';
+    else if (reg && Auth.passErr(p)) err = Auth.passErr(p);
     else if (reg && !n) err = 'חסר שם מלא.';
     if (err) { S.authErr = err; render(); return; }
     S.authBusy = true; S.authErr = ''; render();
@@ -747,7 +762,7 @@ body{margin:0}
 
   /* ---- staff (admin) ---- */
   Views.staff = function () {
-    var h = backLink('#admin', 'חזרה לניהול') + '<div class="top"><div><h1>עובדים והרשאות</h1><p>הכניסה דרך חשבון Claude של כל עובד</p></div></div>';
+    var h = backLink('#admin', 'חזרה לניהול') + '<div class="top"><div><h1>עובדים והרשאות</h1><p>כל עובד נכנס עם שם משתמש וסיסמה</p></div></div>';
     if (S.pending.length) {
       h += '<h2>ממתינים לאישור</h2><div class="list">' + S.pending.map(function (p) {
         return '<div class="item"><div class="main"><div class="nm">' + esc(nameOf(p.id)) + '</div><div class="sub">ביקש גישה ' + esc(fmtTime(p.requestedAt)) + '</div></div><div class="acts"><button class="btn ok small" data-act="approvest" data-id="' + esc(p.id) + '">אישור</button><button class="btn small" data-act="rejectst" data-id="' + esc(p.id) + '">דחייה</button></div></div>';
@@ -919,19 +934,40 @@ body{margin:0}
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000); toast('הגיבוי הורד');
   }
+  // Backup import: admin only; keep only known fields, with type and size checks.
+  var ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+  function str(v, max) { return typeof v === 'string' ? v.slice(0, max) : ''; }
+  function cleanLoan(x) {
+    if (!x || typeof x !== 'object' || !ID_RE.test(String(x.id || ''))) return null;
+    var name = str(x.name, 200).trim(); if (!name) return null;
+    var o = { id: x.id, name: name, phone: str(x.phone, 30), equipment: str(x.equipment, 200),
+      startDate: validISO(x.startDate) ? x.startDate : '', dueDate: validISO(x.dueDate) ? x.dueDate : '',
+      status: x.status === 'returned' ? 'returned' : 'active', createdAt: str(x.createdAt, 40), returnedAt: str(x.returnedAt, 40) || null, handled: null };
+    if (x.handled && typeof x.handled === 'object' && x.handled.by === S.me.id) o.handled = { at: str(x.handled.at, 40), by: S.me.id, due: validISO(x.handled.due) ? x.handled.due : '' };
+    return o;
+  }
+  function cleanTpl(x) {
+    if (!x || typeof x !== 'object' || !ID_RE.test(String(x.id || ''))) return null;
+    var name = str(x.name, 100).trim(), text = str(x.text, 2000);
+    return name && text ? { id: x.id, name: name, text: text, createdAt: str(x.createdAt, 40) } : null;
+  }
   async function doImport(file) {
     var msg = document.getElementById('impMsg');
+    if (!S.me.isAdmin) return;
+    if (file.size > 5 * 1024 * 1024) { msg.textContent = 'הקובץ גדול מדי (מעל 5MB).'; return; }
     try {
       var data = JSON.parse(await file.text());
-      if (!data || data.format !== APP_CONFIG.backupFormat) { msg.textContent = 'הקובץ לא מתאים לאפליקציה.'; return; }
-      var L = (data.loans || []).filter(function (x) { return x && x.id; }), T = (data.templates || []).filter(function (x) { return x && x.id; }), n = 0;
+      if (!data || data.format !== APP_CONFIG.backupFormat || !Array.isArray(data.loans || []) || !Array.isArray(data.templates || [])) { msg.textContent = 'הקובץ לא מתאים לאפליקציה.'; return; }
+      if ((data.loans || []).length > 20000 || (data.templates || []).length > 200) { msg.textContent = 'בקובץ יותר מדי רשומות.'; return; }
+      var L = (data.loans || []).map(cleanLoan).filter(Boolean), T = (data.templates || []).map(cleanTpl).filter(Boolean), n = 0;
+      var skipped = (data.loans || []).length + (data.templates || []).length - L.length - T.length;
       msg.textContent = 'משחזר…';
       await guarded(async function () {
         for (var i = 0; i < L.length; i++) { var o = Object.assign({}, L[i]); delete o.id; await S.store.set('loans', L[i].id, o); n++; msg.textContent = 'משחזר… ' + n; }
         for (var j = 0; j < T.length; j++) { var t = Object.assign({}, T[j]); delete t.id; await S.store.set('templates', T[j].id, t); n++; }
       }, 'השחזור נעצר באמצע.');
       logAct('import', { count: n });
-      msg.textContent = 'שוחזרו ' + n + ' רשומות (לקוחות ונוסחים).';
+      msg.textContent = 'שוחזרו ' + n + ' רשומות (לקוחות ונוסחים).' + (skipped ? ' ' + skipped + ' רשומות לא תקינות דולגו.' : '');
     } catch (e) { msg.textContent = 'לא ניתן לקרוא את הקובץ.'; }
   }
 
@@ -1022,7 +1058,13 @@ body{margin:0}
   document.addEventListener('change', function (e) {
     var t = e.target;
     if (t.dataset && t.dataset.scan) { var f = t.files; doScan(Number(t.dataset.scan), f); t.value = ''; }
-    else if (t.dataset && t.dataset.perm && S.sdraft) S.sdraft.perms[t.dataset.perm] = t.checked;
+    else if (t.dataset && t.dataset.perm && S.sdraft) {
+      // Every other permission needs "view" (enforced in the database too).
+      var pp = S.sdraft.perms; pp[t.dataset.perm] = t.checked;
+      if (t.dataset.perm === 'view' && !t.checked) { pp.message = pp.mark = pp.docs = false; }
+      else if (t.dataset.perm !== 'view' && t.checked) pp.view = true;
+      Array.prototype.forEach.call(document.querySelectorAll('[data-perm]'), function (c) { c.checked = !!pp[c.dataset.perm]; });
+    }
     else if (t.id === 'importf') { var file = t.files && t.files[0]; t.value = ''; if (file) doImport(file); }
   });
   document.addEventListener('submit', function (e) {
