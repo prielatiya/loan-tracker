@@ -90,6 +90,7 @@ begin
         ('loans: mark returned/handled',      m or d, 'update public.loans set data = data || ''{"status":"returned"}'' where id = ''rlstest-loan'''),
         ('loans: change row id',              false, 'update public.loans set id = ''rlstest-renamed'' where id = ''rlstest-loan'''),
         ('loans: write handled.by as other',  adm, format('update public.loans set data = jsonb_set(data, ''{handled}'', jsonb_build_object(''by'', %L::text, ''due'', data->''dueDate'')) where id = ''rlstest-loan''', victim)),
+        ('loans: edit notes and tasks',       m or d, 'update public.loans set data = data || ''{"notes":"n","tasks":[{"id":"t1","text":"x","done":false}]}'' where id = ''rlstest-loan'''),
         ('loans: set unknown status',         d, 'update public.loans set data = data || ''{"status":"hacked"}'' where id = ''rlstest-loan'''),
         ('loans: insert with handled.by other', adm, format('insert into public.loans (id, data) values (''rlstest-h'', jsonb_build_object(''name'',''n'',''handled'', jsonb_build_object(''by'', %L::text)))', victim)),
         ('profiles: perm without view',      false, format('update public.profiles set perm_view = false, perm_mark = true where id = %L', victim)),

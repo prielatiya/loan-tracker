@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- CSP: only our own scripts run. The inline script hash is refreshed automatically by tools/csp_hash.py (run on deploy). If you add a domain (e.g. scanUrl), add it to connect-src. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-lptX4et2dwvQSQPI4v79BTshns4x5kK7QTVt+PmTIgk='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://nsowyroaazliwlrwtkwd.supabase.co; manifest-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-qAfl4cLDVr//1VIgeWi13nF9201a0XsFwQlo6Shyh7U='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://nsowyroaazliwlrwtkwd.supabase.co; manifest-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0E6A72">
@@ -170,6 +170,19 @@ mark { background: var(--warn-bg); color: inherit; border-radius: 3px; padding: 
 .overlay { position: fixed; inset: 0; background: var(--scrim); z-index: 40; display: flex; align-items: flex-end; justify-content: center; }
 .sheet { width: 100%; max-width: 560px; max-height: 88vh; overflow-y: auto; background: var(--surface); border-radius: 22px 22px 0 0; padding: 12px 20px calc(20px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 12px; }
 .sheet > * { flex-shrink: 0; }
+.main[data-act="card"] { cursor: pointer; border-radius: 10px; }
+.main[data-act="card"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; align-items: center; }
+.kv dt { color: var(--muted); font-size: .875rem; }
+.kv dd { margin: 0; font-weight: 500; }
+.seg { display: flex; gap: 4px; padding: 4px; background: var(--chip); border-radius: 12px; }
+.seg button { flex: 1; min-height: 44px; border: 0; border-radius: 9px; background: transparent; color: var(--fg); font: inherit; font-weight: 500; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); font-weight: 700; }
+.task { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.task input[type=checkbox] { width: 24px; height: 24px; flex: none; accent-color: var(--accent); }
+.task .tx { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.task.done .tx { text-decoration: line-through; color: var(--muted); }
+.progchip { display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border-radius: 999px; background: var(--warn-bg); color: var(--warn); font-size: .8125rem; font-weight: 700; }
 .sheet { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .selrow { display: flex; align-items: center; gap: 12px; cursor: pointer; }
 .selrow input { width: 24px; height: 24px; flex: none; accent-color: var(--accent); }
@@ -433,7 +446,14 @@ body{margin:0}
   }
   function renderMessage(tpl, loan) { return String(tpl.text || '').split('{שם}').join(loan.name || ''); }
   function waLink(loan, text) { var n = waNumber(loan.phone); return n ? 'https://wa.me/' + n + '?text=' + encodeURIComponent(text) : ''; }
-  function isHandled(l) { return !!(l.handled && l.handled.due === l.dueDate); }
+  function isHandled(l) { return !!(l.handled && l.handled.due === l.dueDate && l.handled.state !== 'progress'); }
+  function isProgress(l) { return !!(l.handled && l.handled.due === l.dueDate && l.handled.state === 'progress'); }
+  function openTasks(l) { return (Array.isArray(l.tasks) ? l.tasks : []).filter(function (t) { return t && !t.done; }).length; }
+  function cardAttrs(l) { return ' data-act="card" data-id="' + esc(l.id) + '" role="button" tabindex="0" aria-label="כרטיס לקוח: ' + esc(l.name) + '"'; }
+  function rowExtras(l) {
+    var n = openTasks(l);
+    return (isProgress(l) ? '<span class="progchip">בטיפול</span>' : '') + (n ? '<span class="progchip" style="background:var(--accent-soft);color:var(--accent)">' + n + ' משימות</span>' : '');
+  }
 
   /* =====================================================================
      STATE
@@ -637,8 +657,8 @@ body{margin:0}
         : '<button class="btn danger small" data-act="seldel"' + (n ? '' : ' disabled') + '>מחיקה</button>') + '</div>';
   }
   function custRow(l) {
-    return '<div class="item"><div class="main"><div class="nm"><span>' + hl(l.name, S.q) + '</span>' + msgPill(l) + '</div>' +
-      '<div class="sub"><span>' + esc(l.equipment || '') + '</span><span class="ltr num">' + esc(l.phone || '') + '</span>' + badge(l) + '</div></div>' +
+    return '<div class="item"><div class="main"' + cardAttrs(l) + '><div class="nm"><span>' + hl(l.name, S.q) + '</span>' + msgPill(l) + '</div>' +
+      '<div class="sub"><span>' + esc(l.equipment || '') + '</span><span class="ltr num">' + esc(l.phone || '') + '</span>' + badge(l) + rowExtras(l) + '</div></div>' +
       (can('docs') ? '<div class="acts"><button class="iconbtn" data-act="cust" data-id="' + esc(l.id) + '" aria-label="עריכת ' + esc(l.name) + '">' + svg(P.edit, 20) + '</button></div>' : '') + '</div>';
   }
   function handleRow(l) {
@@ -648,8 +668,8 @@ body{margin:0}
       if (h) act = '<span class="donechip">' + svg(P.check, 18, 2.2) + 'טופל</span><button class="iconbtn" data-act="undo" data-id="' + esc(l.id) + '" aria-label="ביטול סימון">' + svg(P.undo, 20) + '</button>';
       else act = '<button class="iconbtn" data-act="markopen" data-id="' + esc(l.id) + '" aria-label="סמן ' + esc(l.name) + '" aria-expanded="' + open + '">' + svg(P.check, 22, 2) + '</button>';
     } else if (h) act = '<span class="donechip">' + svg(P.check, 18, 2.2) + 'טופל</span>';
-    return '<div class="hrow"><div class="item"><div class="main"><div class="nm"><span>' + hl(l.name, S.q) + '</span>' + msgPill(l) + '</div>' +
-      '<div class="sub"><span>' + esc(l.equipment || '') + '</span>' + badge(l) + '</div></div><div class="acts">' + act + '</div></div>' +
+    return '<div class="hrow"><div class="item"><div class="main"' + cardAttrs(l) + '><div class="nm"><span>' + hl(l.name, S.q) + '</span>' + msgPill(l) + '</div>' +
+      '<div class="sub"><span>' + esc(l.equipment || '') + '</span>' + badge(l) + rowExtras(l) + '</div></div><div class="acts">' + act + '</div></div>' +
       (open ? '<div class="markpanel"><button class="btn ok small" data-act="returned" data-id="' + esc(l.id) + '">הוחזר למחסן</button>' +
         '<button class="btn small" data-act="handled" data-id="' + esc(l.id) + '">טופל, עדיין לא הוחזר</button>' +
         '<button class="btn small" data-act="markclose">ביטול</button></div>' : '') + '</div>';
@@ -1007,12 +1027,17 @@ body{margin:0}
     switch (a.type) {
       case 'message': return who + ' פתח הודעת וואטסאפ "' + esc(a.template || '') + '" ללקוח ' + c;
       case 'returned': return who + ' סימן שהציוד הוחזר: ' + c;
-      case 'handled': return who + ' סימן "טופל, עדיין לא הוחזר": ' + c;
+      case 'handled': return who + ' סימן "בוצע": ' + c;
       case 'undo': return who + ' ביטל סימון: ' + c;
       case 'docs': return who + ' אישר מסמכים: ' + esc(a.count || 0) + ' לקוחות (' + esc(a.created || 0) + ' חדשים, ' + esc(a.updated || 0) + ' עודכנו' + (a.valid ? ', ' + esc(a.valid) + ' סומנו בתוקף' : '') + ')';
       case 'cust_add': return who + ' הוסיף לקוח ' + c;
       case 'cust_edit': return who + ' עדכן את ' + c;
       case 'cust_del': return who + ' מחק את ' + c;
+      case 'progress': return who + ' סימן "בטיפול": ' + c;
+      case 'reactivate': return who + ' החזיר להשאלה פעילה: ' + c;
+      case 'note': return who + ' עדכן הערות: ' + c;
+      case 'task_add': return who + ' הוסיף משימה ל' + c + ': ' + esc(a.note || '');
+      case 'task_done': return who + ' סיים משימה של ' + c + ': ' + esc(a.note || '');
       case 'cust_bulk_del': return who + ' מחק ' + esc(a.count || 0) + ' לקוחות: ' + esc(a.customers || '');
       case 'staff': return who + ' ' + esc(a.note || 'עדכן עובד');
       case 'import': return who + ' שחזר גיבוי: ' + esc(a.count || 0) + ' רשומות';
@@ -1032,12 +1057,65 @@ body{margin:0}
   /* =====================================================================
      SHEETS (bottom sheets: customer lists, customer form)
      ===================================================================== */
-  function openSheet(s) { S.sheet = s; S.sel = null; renderSheet(false); }
+  function openSheet(s) { S.sheet = s; S.sel = null; renderSheet(false, true); }
+  /* Customer card: details, loan status (from the documents), handling state, notes, tasks. */
+  function cardSheet(id) {
+    var l = getLoan(id), x = '<button class="iconbtn" data-act="sheetx" aria-label="סגירה">' + svg(P.x, 20, 2) + '</button>';
+    if (!l) return '<div class="overlay" data-act="sheetbg"><div class="sheet" role="dialog" aria-label="כרטיס לקוח"><div class="hd"><h1>הלקוח לא נמצא</h1>' + x + '</div></div></div>';
+    var st = statusOf(l), canMark = can('mark'), canNote = can('mark') || can('docs'), wa = waNumber(l.phone), tasks = Array.isArray(l.tasks) ? l.tasks : [];
+    var stText = l.status === 'returned' ? 'הוחזר למחסן' : st.kind === 'overdue' ? 'פג תוקף · ' + st.label : st.kind === 'soon' ? 'עומד לפוג · ' + st.label : l.validSince ? 'בתוקף' : validISO(l.dueDate) ? 'בתוקף · ' + st.label : 'ללא תאריך תוקף';
+    var stColor = st.kind === 'overdue' ? 'var(--danger)' : st.kind === 'soon' ? 'var(--warn)' : 'var(--ok)';
+    var h = '<div class="overlay" data-act="sheetbg"><div class="sheet" role="dialog" aria-label="כרטיס לקוח: ' + esc(l.name) + '"><div class="grab"></div>' +
+      (S.sheet && S.sheet.back ? '<button class="back" style="background:none;border:0;padding:0;min-height:44px;font:inherit;cursor:pointer;align-self:flex-start" data-act="cardback">' + svg(P.back, 18, 2) + 'חזרה לרשימה</button>' : '') +
+      '<div class="hd"><div><div class="muted sm" style="font-weight:700">כרטיס לקוח</div><h1>' + esc(l.name) + '</h1></div>' + x + '</div>' +
+      '<dl class="kv panel" style="margin:0"><dt>שם מלא</dt><dd>' + esc(l.name) + '</dd>' +
+      '<dt>טלפון</dt><dd class="ltr num" style="text-align:right">' + (l.phone ? esc(l.phone) : '<span class="muted">חסר</span>') + '</dd>' +
+      (l.equipment ? '<dt>ציוד</dt><dd>' + esc(l.equipment) + '</dd>' : '') +
+      '<dt>תוקף עד</dt><dd>' + fmt(l.dueDate) + '</dd>' +
+      '<dt>סטטוס השאלה</dt><dd style="color:' + stColor + ';font-weight:700">' + esc(stText) + '</dd></dl>' +
+      '<div class="chips">' + (wa ? '<a class="btn small" href="tel:+' + esc(wa) + '">חיוג</a>' : '') +
+      (can('message') && l.status !== 'returned' ? '<a class="btn small" href="#choose-' + esc(l.id) + '" data-act="sheetx">' + svg(P.chat, 18, 2) + 'שליחת הודעה</a>' : '') +
+      (can('docs') ? '<button class="btn small" data-act="cardedit" data-id="' + esc(l.id) + '">' + svg(P.edit, 18) + 'עריכת פרטים</button>' : '') + '</div>';
+    if (l.status === 'returned') {
+      h += '<div class="panel"><h2>סטטוס טיפול</h2><p class="muted sm" style="margin:0">הציוד הוחזר למחסן.</p>' + (canMark ? '<button class="btn small" data-act="cardmark" data-k="reactivate" data-id="' + esc(l.id) + '">החזרה להשאלה פעילה</button>' : '') + '</div>';
+    } else {
+      var cur = isHandled(l) ? 'done' : isProgress(l) ? 'progress' : '';
+      h += '<div class="panel"><h2>סטטוס טיפול</h2>' + (canMark
+        ? '<div class="seg" role="group" aria-label="סטטוס טיפול">' + [['', 'לא בטיפול', 'undo'], ['progress', 'בטיפול', 'progress'], ['done', 'בוצע', 'handled']].map(function (o) {
+            return '<button data-act="cardmark" data-k="' + o[2] + '" data-id="' + esc(l.id) + '" aria-pressed="' + (cur === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>' +
+          '<button class="btn ok small" data-act="cardmark" data-k="returned" data-id="' + esc(l.id) + '">' + svg(P.check, 18, 2) + 'הוחזר למחסן</button>'
+        : '<p style="margin:0;font-weight:700">' + (cur === 'done' ? 'בוצע' : cur === 'progress' ? 'בטיפול' : 'לא בטיפול') + '</p>') + '</div>';
+    }
+    h += '<div class="panel"><h2><label for="cn-notes">הערות</label></h2>' + (canNote
+      ? '<textarea class="inp" id="cn-notes" rows="4" maxlength="2000" placeholder="הערות על הלקוח">' + esc(l.notes || '') + '</textarea><button class="btn small" data-act="notesave" data-id="' + esc(l.id) + '">שמירת הערות</button>'
+      : '<p style="margin:0;white-space:pre-wrap">' + (l.notes ? esc(l.notes) : '<span class="muted">אין הערות.</span>') + '</p>') + '</div>';
+    h += '<div class="panel"><h2>משימות לטיפול</h2>' +
+      (tasks.length ? '<div>' + tasks.map(function (t) {
+        return '<div class="task' + (t.done ? ' done' : '') + '">' + (canNote ? '<input type="checkbox" data-task="' + esc(t.id) + '" data-id="' + esc(l.id) + '"' + (t.done ? ' checked' : '') + ' aria-label="בוצע: ' + esc(t.text) + '">' : '') +
+          '<span class="tx">' + esc(t.text) + '</span>' + (canNote ? '<button class="iconbtn" data-act="taskdel" data-task="' + esc(t.id) + '" data-id="' + esc(l.id) + '" aria-label="מחיקת משימה">' + svg(P.x, 18, 2) + '</button>' : '') + '</div>';
+      }).join('') + '</div>' : '<p class="muted sm" style="margin:0">אין משימות.</p>') +
+      (canNote ? '<div class="pair keep"><input class="inp" id="ct-new" maxlength="200" placeholder="משימה חדשה, למשל: להתקשר ביום ראשון" aria-label="משימה חדשה"><button class="btn small" data-act="taskadd" data-id="' + esc(l.id) + '">' + svg(P.plus, 18, 2) + 'הוספה</button></div>' : '') +
+      '</div></div></div>';
+    return h;
+  }
+  async function saveTasks(l, tasks, logType, text) {
+    var ok = await guarded(function () { return S.store.update('loans', l.id, { tasks: tasks }); }, 'השמירה נכשלה. נסה שוב.');
+    if (ok && logType) logAct(logType, { loanId: l.id, customer: l.name, note: text });
+    return ok;
+  }
   function closeSheet() { S.sheet = null; S.sel = null; $sheet.innerHTML = ''; }
-  function renderSheet(live) {
+  function renderSheet(live, force) {
     var s = S.sheet;
     if (!s) { $sheet.innerHTML = ''; return; }
-    if (live && s.type === 'cust') return;
+    if (s.type === 'cust' && !force && $sheet.firstChild) return;
+    var fa = document.activeElement;
+    if (!force && fa && $sheet.contains(fa) && /^(INPUT|TEXTAREA)$/.test(fa.tagName) && fa.type !== 'checkbox') return;
+    if (s.type === 'card') {
+      var oldc = $sheet.querySelector('.sheet'), topc = oldc ? oldc.scrollTop : 0;
+      $sheet.innerHTML = cardSheet(s.id);
+      if (topc) $sheet.querySelector('.sheet').scrollTop = topc;
+      return;
+    }
     if (s.type === 'list') {
       var meta = { all: ['כל ההשאלות הפעילות', active().slice().sort(function (a, b) { return String(a.dueDate || '').localeCompare(String(b.dueDate || '')); })], expired: ['פגות תוקף', byKind('overdue')], soon: ['פגות תוקף ב-' + APP_CONFIG.soonDays + ' הימים הקרובים', byKind('soon')] }[s.k];
       var old = $sheet.querySelector('.sheet'), top = old ? old.scrollTop : 0, list = meta[1];
@@ -1073,10 +1151,12 @@ body{margin:0}
     var l = getLoan(id); if (!l || !can('mark')) return;
     var ok = await guarded(async function () {
       if (kind === 'returned') await S.store.update('loans', id, { status: 'returned', returnedAt: new Date().toISOString(), handled: null });
-      else if (kind === 'handled') await S.store.update('loans', id, { handled: { at: new Date().toISOString(), by: S.me.id, due: l.dueDate } });
+      else if (kind === 'handled') await S.store.update('loans', id, { handled: { at: new Date().toISOString(), by: S.me.id, due: l.dueDate, state: 'done' } });
+      else if (kind === 'progress') await S.store.update('loans', id, { handled: { at: new Date().toISOString(), by: S.me.id, due: l.dueDate, state: 'progress' } });
+      else if (kind === 'reactivate') await S.store.update('loans', id, { status: 'active', returnedAt: null });
       else await S.store.update('loans', id, { handled: null });
     });
-    if (ok) { logAct(kind, { loanId: id, customer: l.name }); S.markOpen = null; toast(kind === 'returned' ? 'סומן כהוחזר' : kind === 'handled' ? 'סומן כטופל' : 'הסימון בוטל'); refresh(); }
+    if (ok) { logAct(kind, { loanId: id, customer: l.name }); S.markOpen = null; toast(kind === 'returned' ? 'סומן כהוחזר' : kind === 'handled' ? 'סומן: בוצע' : kind === 'progress' ? 'סומן: בטיפול' : kind === 'reactivate' ? 'הוחזר לפעיל' : 'הסימון בוטל'); refresh(); }
   }
   async function saveCust(form) {
     var s = S.sheet, fd = new FormData(form);
@@ -1151,7 +1231,10 @@ body{margin:0}
     var o = { id: x.id, name: name, phone: str(x.phone, 30), equipment: str(x.equipment, 200),
       startDate: validISO(x.startDate) ? x.startDate : '', dueDate: validISO(x.dueDate) ? x.dueDate : '',
       status: x.status === 'returned' ? 'returned' : 'active', validSince: validISO(x.validSince) ? x.validSince : null, createdAt: str(x.createdAt, 40), returnedAt: str(x.returnedAt, 40) || null, handled: null };
-    if (x.handled && typeof x.handled === 'object' && x.handled.by === S.me.id) o.handled = { at: str(x.handled.at, 40), by: S.me.id, due: validISO(x.handled.due) ? x.handled.due : '' };
+    if (x.handled && typeof x.handled === 'object' && x.handled.by === S.me.id) o.handled = { at: str(x.handled.at, 40), by: S.me.id, due: validISO(x.handled.due) ? x.handled.due : '', state: x.handled.state === 'progress' ? 'progress' : 'done' };
+    o.notes = str(x.notes, 2000);
+    o.tasks = (Array.isArray(x.tasks) ? x.tasks : []).slice(0, 30).filter(function (t) { return t && typeof t.text === 'string' && ID_RE.test(String(t.id || '')); })
+      .map(function (t) { return { id: t.id, text: t.text.slice(0, 200), done: !!t.done, at: str(t.at, 40) }; });
     return o;
   }
   function cleanTpl(x) {
@@ -1203,6 +1286,26 @@ body{margin:0}
     if (a === 'sheet') openSheet({ type: 'list', k: t.dataset.k });
     else if (a === 'cust') { if (can('docs')) openSheet({ type: 'cust', id: id || '', del: false }); }
     else if (a === 'dueplus') { var due = document.getElementById('c-due'); due.value = addDays(todayISO(), Number(t.dataset.n)); }
+    else if (a === 'card') { if (e.target.closest('a, button, input, label') && e.target.closest('a, button, input, label') !== t) return; openSheet({ type: 'card', id: id, back: S.sheet && S.sheet.type === 'list' ? S.sheet : null }); }
+    else if (a === 'cardback') { if (S.sheet && S.sheet.back) openSheet(S.sheet.back); }
+    else if (a === 'cardedit') { openSheet({ type: 'cust', id: id, del: false }); }
+    else if (a === 'cardmark') { await doMark(id, t.dataset.k); }
+    else if (a === 'notesave') {
+      var cl = getLoan(id), nv = (document.getElementById('cn-notes') || {}).value || '';
+      if (cl && await guarded(function () { return S.store.update('loans', id, { notes: nv.slice(0, 2000) }); }, 'השמירה נכשלה. נסה שוב.')) { logAct('note', { loanId: id, customer: cl.name }); toast('ההערות נשמרו'); document.activeElement.blur(); }
+    }
+    else if (a === 'taskadd') {
+      var tl = getLoan(id), inp = document.getElementById('ct-new'), tx = inp ? inp.value.trim().slice(0, 200) : '';
+      if (!tl || !tx) return;
+      var cur = Array.isArray(tl.tasks) ? tl.tasks.slice() : [];
+      if (cur.length >= 30) { toast('אפשר עד 30 משימות ללקוח'); return; }
+      cur.push({ id: newId(), text: tx, done: false, at: new Date().toISOString(), by: S.me.id });
+      if (await saveTasks(tl, cur, 'task_add', tx)) { inp.value = ''; inp.blur(); toast('המשימה נוספה'); }
+    }
+    else if (a === 'taskdel') {
+      var dl = getLoan(id); if (!dl) return;
+      await saveTasks(dl, (dl.tasks || []).filter(function (x) { return x.id !== t.dataset.task; }), null);
+    }
     else if (a === 'selmode') { S.sel = S.sel ? null : { ids: {}, confirm: false }; renderSheet(true); }
     else if (a === 'selall') {
       var lst = S.sheetList || [], allOn = lst.every(function (l) { return S.sel.ids[l.id]; });
@@ -1305,6 +1408,11 @@ body{margin:0}
     else if (a === 'authmode') { S.authMode = S.authMode === 'login' ? 'register' : 'login'; S.authErr = ''; render(); }
     else if (a === 'recheck') { var m2 = await Auth.loadMe().catch(function () { return null; }); if (m2) { S.me = m2; if (m2.status === 'active') startSubs(); } render(); }
   });
+  document.addEventListener('keydown', function (e) {
+    var t = e.target;
+    if ((e.key === 'Enter' || e.key === ' ') && t.dataset && t.dataset.act === 'card') { e.preventDefault(); t.click(); }
+    else if (e.key === 'Enter' && t.id === 'ct-new') { e.preventDefault(); var b = $sheet.querySelector('[data-act="taskadd"]'); if (b) b.click(); }
+  });
   document.addEventListener('input', function (e) {
     var t = e.target;
     if (t.id === 'q') {
@@ -1328,6 +1436,12 @@ body{margin:0}
   });
   document.addEventListener('change', function (e) {
     var t = e.target;
+    if (t.dataset && t.dataset.task && t.type === 'checkbox') {
+      var kl = getLoan(t.dataset.id); if (!kl) return;
+      var tt = null, upd = (kl.tasks || []).map(function (x) { if (x.id !== t.dataset.task) return x; tt = Object.assign({}, x, { done: t.checked, doneAt: t.checked ? new Date().toISOString() : null, doneBy: t.checked ? S.me.id : null }); return tt; });
+      saveTasks(kl, upd, t.checked ? 'task_done' : null, tt ? tt.text : '');
+      return;
+    }
     if (t.dataset && t.dataset.selid && S.sel) {
       if (t.checked) S.sel.ids[t.dataset.selid] = 1; else delete S.sel.ids[t.dataset.selid];
       S.sel.confirm = false;
