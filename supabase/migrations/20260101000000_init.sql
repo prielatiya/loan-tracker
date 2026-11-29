@@ -79,3 +79,10 @@ create policy templates_write on public.templates for all to authenticated using
 -- activity: כל עובד פעיל מוסיף על שמו, רק מנהל קורא
 create policy activity_insert on public.activity for insert to authenticated with check (public.me_ok() and staff_id = auth.uid());
 create policy activity_select on public.activity for select to authenticated using (public.is_admin());
+
+-- גישת API: רק למשתמשים מחוברים, ורק לפעולות שיש להן מדיניות. RLS עדיין קובע מה מותר בפועל.
+revoke all on public.profiles, public.loans, public.templates, public.activity from anon, authenticated;
+grant select, update on public.profiles to authenticated;
+grant select, insert, update, delete on public.loans to authenticated;
+grant select, insert, update, delete on public.templates to authenticated;
+grant select, insert on public.activity to authenticated;
