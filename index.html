@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- CSP: only our own scripts run. The inline script hash is refreshed automatically by tools/csp_hash.py (run on deploy). If you add a domain (e.g. scanUrl), add it to connect-src. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-dEQeB7TML+kNuFx/rtLYikjdveSL7lU6pit367limZU='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://nsowyroaazliwlrwtkwd.supabase.co; manifest-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-lptX4et2dwvQSQPI4v79BTshns4x5kK7QTVt+PmTIgk='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://nsowyroaazliwlrwtkwd.supabase.co; manifest-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0E6A72">
@@ -1388,6 +1388,25 @@ body{margin:0}
     if (!me || JSON.stringify(me) === JSON.stringify(S.me)) return;
     S.names[me.id] = me.name; S.me = me; startSubs(); render();
   }, 15000);
+  /* Auto-update: phones (and the home-screen app) keep an old copy of the page. On open and when the app
+     comes back to the screen, fetch the live page; if its script hash differs, reload to the new version. */
+  function myBuild(html) { var m = /'sha256-([^']+)'/.exec(html || ''); return m ? m[1] : ''; }
+  var BUILD = myBuild((document.querySelector('meta[http-equiv="Content-Security-Policy"]') || {}).content);
+  async function checkUpdate() {
+    try {
+      var r = await fetch(location.pathname + '?check=' + Date.now(), { cache: 'no-store' });
+      if (!r.ok) return;
+      var live = myBuild(await r.text());
+      if (!live || !BUILD || live === BUILD) return;
+      var tried = sessionStorage.getItem('upd');
+      if (tried === live) return; // already tried this version; avoid a reload loop
+      sessionStorage.setItem('upd', live);
+      location.replace(location.pathname + '?v=' + encodeURIComponent(live.slice(0, 8)) + location.hash);
+    } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) checkUpdate(); });
+  setTimeout(checkUpdate, 1500);
+
   (async function init() {
     render();
     var make = Backends.supabase;
