@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <!-- CSP: only our own scripts run. The inline script hash is refreshed automatically by tools/csp_hash.py (run on deploy). If you add a domain (e.g. scanUrl), add it to connect-src. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-E0fBJqeMbiYA0Sz4kq1yREsaaSLR+iDL/vp393i//Jk='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://nsowyroaazliwlrwtkwd.supabase.co; manifest-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-mLH366jXncWTpYKlxAJ+sB0ES8rFsjYaIJC4kgRxrFo='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://nsowyroaazliwlrwtkwd.supabase.co; manifest-src data:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0E6A72">
@@ -141,6 +141,14 @@ textarea.inp { padding: 10px 12px; min-height: 110px; line-height: 1.5; resize: 
 .opt .dot { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--muted); flex: none; }
 .opt[aria-pressed="true"] .dot { border: 6px solid var(--accent); background: var(--surface); }
 .bubble { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tabs { display: flex; gap: 4px; padding: 4px; background: var(--chip); border-radius: 12px; }
+.tab { flex: 1; min-height: 44px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: inherit; font-size: .9375rem; font-weight: 500; cursor: pointer; }
+.tab[aria-selected="true"] { background: var(--surface); color: var(--fg); font-weight: 700; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tab small { display: block; font-size: .6875rem; font-weight: 500; color: var(--muted); }
+mark { background: var(--warn-bg); color: inherit; border-radius: 3px; padding: 0 1px; }
+.sugg { display: flex; flex-direction: column; gap: 4px; }
+.sugg button { text-align: start; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--fg); font: inherit; cursor: pointer; }
 .hl { padding: 0 4px; border-radius: 4px; background: var(--warn-bg); color: var(--warn); font-weight: 700; }
 .perm { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; min-height: 60px; border-top: 1px solid var(--line); cursor: pointer; }
 .perm:first-child { border-top: 0; }
@@ -424,7 +432,7 @@ body{margin:0}
     store: null, me: { id: null, name: '', isAdmin: false, status: '', perms: {} }, signedIn: false, authMode: 'login', authErr: '', authBusy: false, authUser: '', authName: '', ready: false, dbMissing: false, slow: false, loaded: {},
     loans: [], templates: [], staff: [], pending: [], activity: [], names: {},
     q: '', filter: 'all', markOpen: null, chosen: null, sheet: null,
-    scan: { 1: { rows: [], busy: false, err: '' }, 2: { rows: [], busy: false, err: '' } }, scanCtl: null, approve: null,
+    scan: newScan(), scanCtl: null, approve: null,
     actQ: '', actWho: '', tplDraft: null, tplDel: false, sdraft: null, sdel: false, reqSent: false, busy: false, route: ''
   };
   var slowTimer = null;
@@ -434,7 +442,33 @@ body{margin:0}
   function getLoan(id) { for (var i = 0; i < S.loans.length; i++) if (S.loans[i].id === id) return S.loans[i]; return null; }
   function active() { return S.loans.filter(function (l) { return l.status !== 'returned'; }); }
   function byKind(k) { return S.loans.filter(function (l) { return statusOf(l).kind === k; }).sort(function (a, b) { return String(a.dueDate || '9999').localeCompare(String(b.dueDate || '9999')); }); }
-  function matchQ(l, q) { q = normName(q); return !q || (normName(l.name) + ' ' + String(l.phone || '') + ' ' + normName(l.equipment)).indexOf(q) !== -1; }
+  /* WhatsApp-style search: results while typing, best matches first (name start, then word start, then anywhere; phone digits too). */
+  var FINALS = { 'ך': 'כ', 'ם': 'מ', 'ן': 'נ', 'ף': 'פ', 'ץ': 'צ' };
+  function skey(x) { return String(x || '').toLowerCase().replace(/[ךםןףץ]/g, function (c) { return FINALS[c]; }); }
+  function qkey(q) { return skey(String(q || '').replace(/\s+/g, ' ').trim()); }
+  function phoneDigits(p) { var d = String(p || '').replace(/\D/g, ''); return d + ' ' + (d.indexOf('972') === 0 ? '0' + d.slice(3) : d.charAt(0) === '0' ? '972' + d.slice(1) : ''); }
+  function score(l, q) {
+    var k = qkey(q); if (!k) return 1;
+    var n = skey(normName(l.name));
+    if (n.indexOf(k) === 0) return 4;
+    if ((' ' + n).indexOf(' ' + k) !== -1) return 3;
+    if (n.indexOf(k) !== -1) return 2;
+    var qd = String(q).replace(/\D/g, '');
+    if (qd.length >= 3 && phoneDigits(l.phone).indexOf(qd) !== -1) return 2;
+    if (skey(normName(l.equipment)).indexOf(k) !== -1) return 1;
+    return 0;
+  }
+  function matchQ(l, q) { return score(l, q) > 0; }
+  function bySearch(list, q) {
+    return list.map(function (l) { return [score(l, q), l]; }).filter(function (x) { return x[0] > 0; })
+      .sort(function (a, b) { return b[0] - a[0] || String(a[1].name || '').localeCompare(String(b[1].name || ''), 'he'); }).map(function (x) { return x[1]; });
+  }
+  function hl(text, q) {
+    var t = String(text || ''), k = qkey(q);
+    if (!k) return esc(t);
+    var i = skey(t).indexOf(k);
+    return i < 0 ? esc(t) : esc(t.slice(0, i)) + '<mark>' + esc(t.slice(i, i + k.length)) + '</mark>' + esc(t.slice(i + k.length));
+  }
 
   async function logAct(type, extra) {
     if (!S.store || !S.me.id) return;
@@ -581,7 +615,7 @@ body{margin:0}
     return '<a class="pill" href="#choose-' + esc(l.id) + '" aria-label="שליחת הודעה ל' + esc(l.name) + '">' + svg(P.chat, 16, 2) + 'הודעה</a>';
   }
   function custRow(l) {
-    return '<div class="item"><div class="main"><div class="nm"><span>' + esc(l.name) + '</span>' + msgPill(l) + '</div>' +
+    return '<div class="item"><div class="main"><div class="nm"><span>' + hl(l.name, S.q) + '</span>' + msgPill(l) + '</div>' +
       '<div class="sub"><span>' + esc(l.equipment || '') + '</span><span class="ltr num">' + esc(l.phone || '') + '</span>' + badge(l) + '</div></div>' +
       (can('docs') ? '<div class="acts"><button class="iconbtn" data-act="cust" data-id="' + esc(l.id) + '" aria-label="עריכת ' + esc(l.name) + '">' + svg(P.edit, 20) + '</button></div>' : '') + '</div>';
   }
@@ -592,7 +626,7 @@ body{margin:0}
       if (h) act = '<span class="donechip">' + svg(P.check, 18, 2.2) + 'טופל</span><button class="iconbtn" data-act="undo" data-id="' + esc(l.id) + '" aria-label="ביטול סימון">' + svg(P.undo, 20) + '</button>';
       else act = '<button class="iconbtn" data-act="markopen" data-id="' + esc(l.id) + '" aria-label="סמן ' + esc(l.name) + '" aria-expanded="' + open + '">' + svg(P.check, 22, 2) + '</button>';
     } else if (h) act = '<span class="donechip">' + svg(P.check, 18, 2.2) + 'טופל</span>';
-    return '<div class="hrow"><div class="item"><div class="main"><div class="nm"><span>' + esc(l.name) + '</span>' + msgPill(l) + '</div>' +
+    return '<div class="hrow"><div class="item"><div class="main"><div class="nm"><span>' + hl(l.name, S.q) + '</span>' + msgPill(l) + '</div>' +
       '<div class="sub"><span>' + esc(l.equipment || '') + '</span>' + badge(l) + '</div></div><div class="acts">' + act + '</div></div>' +
       (open ? '<div class="markpanel"><button class="btn ok small" data-act="returned" data-id="' + esc(l.id) + '">הוחזר למחסן</button>' +
         '<button class="btn small" data-act="handled" data-id="' + esc(l.id) + '">טופל, עדיין לא הוחזר</button>' +
@@ -614,7 +648,7 @@ body{margin:0}
     var el = document.getElementById('mainBody'); if (!el) return;
     if (!S.loaded.loans) { el.innerHTML = '<div class="empty"><div class="spin"></div><p>טוען…</p></div>'; return; }
     if (S.q.trim()) {
-      var res = S.loans.filter(function (l) { return matchQ(l, S.q); });
+      var res = bySearch(S.loans, S.q);
       el.innerHTML = res.length ? '<div class="list">' + res.map(custRow).join('') + '</div>' : '<div class="empty"><p>לא נמצא לקוח בשם הזה.</p></div>';
       return;
     }
@@ -641,11 +675,16 @@ body{margin:0}
     var ov = byKind('overdue'), so = byKind('soon');
     var chips = [['all', 'הכל', ov.length + so.length, ''], ['over', 'פגי תוקף', ov.length, ov.length ? 'alert' : ''], ['soon', 'עד ' + APP_CONFIG.soonDays + ' ימים', so.length, '']];
     document.getElementById('hChips').innerHTML = chips.map(function (c) { return '<button class="chip ' + c[3] + '" data-act="hf" data-f="' + c[0] + '" aria-pressed="' + (S.filter === c[0]) + '">' + c[1] + '<b>' + c[2] + '</b></button>'; }).join('');
-    var a = S.filter === 'soon' ? [] : ov.filter(function (l) { return matchQ(l, S.q); });
-    var b = S.filter === 'over' ? [] : so.filter(function (l) { return matchQ(l, S.q); });
+    var srch = !!S.q.trim();
+    var a = S.filter === 'soon' ? [] : (srch ? bySearch(ov, S.q) : ov);
+    var b = S.filter === 'over' ? [] : (srch ? bySearch(so, S.q) : so);
     var html = '';
     if (a.length) html += '<h2 class="sect over">פגי תוקף</h2><div class="list">' + a.map(handleRow).join('') + '</div>';
     if (b.length) html += '<h2 class="sect soon">עד ' + APP_CONFIG.soonDays + ' ימים לפקיעה</h2><div class="list">' + b.map(handleRow).join('') + '</div>';
+    if (srch) {
+      var others = bySearch(S.loans.filter(function (l) { var k = statusOf(l).kind; return k !== 'overdue' && k !== 'soon'; }), S.q).slice(0, 30);
+      if (others.length) html += '<h2 class="sect">לקוחות נוספים</h2><div class="list">' + others.map(custRow).join('') + '</div>';
+    }
     if (!html) html = '<div class="empty"><h2>' + (S.q.trim() ? 'לא נמצא לקוח' : 'אין השאלות לטיפול') + '</h2><p>' + (S.q.trim() ? 'נסה שם אחר.' : 'אף השאלה לא פגה ואף אחת לא מסתיימת בקרוב.') + '</p></div>';
     el.innerHTML = html;
   }
@@ -698,23 +737,64 @@ body{margin:0}
   }
 
   /* ---- scan + approve ---- */
+  /* Two documents. Doc 1: "full name, days" (negative = already expired). Doc 2: "full name, phone".
+     Each has two tabs: scan (future, needs the scan function) and manual text entry. The approval screen joins them by name. */
+  function newScan() { return { 1: { rows: [], busy: false, err: '', text: '', tab: 'manual' }, 2: { rows: [], busy: false, err: '', text: '', tab: 'manual' } }; }
+  var DOCS = {
+    1: { label: 'מסמך ראשון', title: 'שמות ותוקף ההשאלה', help: 'שורה לכל לקוח: שם מלא, פסיק, ומספר הימים עד שהתוקף פג. אם התוקף כבר פג, מספר עם מינוס.', ph: 'פלוני אלמוני, 14\nישראל ישראלי, -3' },
+    2: { label: 'מסמך שני', title: 'שמות ומספרי טלפון', help: 'שורה לכל לקוח: שם מלא, פסיק, ומספר טלפון.', ph: 'פלוני אלמוני, 0501234567' }
+  };
+  function parseDocLine(k, line) {
+    var L = String(line).replace(/[‎‏‪-‮]/g, '').trim();
+    if (!L) return null;
+    var cut = Math.max(L.lastIndexOf(','), L.lastIndexOf('\t'), L.lastIndexOf(';'));
+    if (cut < 0) return { err: true };
+    var name = L.slice(0, cut).replace(/\s+/g, ' ').trim().slice(0, 200), val = L.slice(cut + 1).trim();
+    if (!name) return { err: true };
+    if (k === 1) {
+      var v = val.replace(/ימים|יום/g, '').replace(/[−–—]/g, '-').replace(/\s+/g, '');
+      return /^[+-]?\d{1,4}$/.test(v) ? { row: { name: name, days: parseInt(v, 10) } } : { err: true };
+    }
+    var ph = cleanPhone(val);
+    return waNumber(ph) ? { row: { name: name, phone: ph } } : { err: true };
+  }
+  function parseDoc(k, text) {
+    var rows = [], bad = [];
+    String(text || '').split(/\r?\n/).forEach(function (line, i) { var r = parseDocLine(k, line); if (!r) return; if (r.err) bad.push(i + 1); else rows.push(r.row); });
+    return { rows: rows, bad: bad };
+  }
+  function manStatus(k) {
+    var p = parseDoc(k, S.scan[k].text);
+    if (!p.rows.length && !p.bad.length) return '<span class="muted">עוד לא הוזנו שורות.</span>';
+    return '<span style="color:var(--ok);font-weight:700">' + p.rows.length + ' לקוחות תקינים</span>' +
+      (p.bad.length ? ' · <span style="color:var(--warn)">שורות לא תקינות: ' + p.bad.slice(0, 10).join(', ') + (p.bad.length > 10 ? '…' : '') + '</span>' : '');
+  }
   Views.scan = function () {
-    var h = '<div class="top"><div><h1>סריקת מסמכים</h1><p>סרוק שני מסמכים. לפני שמירה תאשר את מה שנקרא.</p></div></div>';
-    if (!Scanner.available) h += '<div class="note">סריקה אוטומטית עוד לא הופעלה (ראה README). בינתיים אפשר להדביק רשימה: שורה לכל לקוח בצורה "שם, טלפון, ימים". ימים שלילי אם באיחור.</div><div class="panel"><textarea class="inp" id="pasteTa" rows="6" placeholder="פריאל כהן, 0501234567, -12"></textarea><button class="btn primary" data-act="pastego">המשך לאישור</button></div>';
-    var docs = [[1, 'מסמך ראשון', 'שמות ומספרי טלפון', 'שמות הלקוחות והטלפון של כל אחד.'], [2, 'מסמך שני', 'שמות ותוקף ההשאלה', 'שמות הלקוחות וכמה ימים נשארו עד שהתוקף פג, או כמה ימים עברו מאז.']];
-    docs.forEach(function (d) {
-      var s = S.scan[d[0]], n = s.rows.length;
-      h += '<div class="panel"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><div><div class="muted sm" style="font-weight:700">' + d[1] + '</div><h2 style="font-size:1.125rem;color:var(--fg)">' + d[2] + '</h2></div>' +
-        (n ? '<span class="badge b-ok">נסרק · ' + n + ' לקוחות</span>' : '') + '</div><p class="muted sm" style="margin:0">' + d[3] + '</p>';
-      if (s.busy) h += '<div class="note info" style="display:flex;align-items:center;gap:12px"><div class="spin"></div><span>קורא את המסמך…</span><button class="btn small" style="margin-inline-start:auto" data-act="scancancel">ביטול</button></div>';
-      else {
-        if (s.err) h += '<div class="note err">' + esc(s.err) + '</div>';
-        h += '<label class="btn' + (Scanner.available ? '' : ' off') + (n ? '' : ' primary') + '" for="scanf' + d[0] + '">' + (n ? 'סריקה מחדש' : 'צילום או העלאה') + '</label><input class="sr" type="file" accept="image/*" multiple id="scanf' + d[0] + '" data-scan="' + d[0] + '">';
+    var h = '<div class="top"><div><h1>הוספת מסמכים</h1><p>שני מסמכים: תוקף וטלפונים. האפליקציה מחברת ביניהם לפי שם, ולפני שמירה תאשר.</p></div></div>';
+    [1, 2].forEach(function (k) {
+      var d = DOCS[k], s = S.scan[k], n = s.rows.length, tab = s.tab;
+      h += '<div class="panel"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><div><div class="muted sm" style="font-weight:700">' + d.label + '</div><h2 style="font-size:1.125rem;color:var(--fg)">' + d.title + '</h2></div>' +
+        (n ? '<span class="badge b-ok">' + n + ' לקוחות</span>' : '') + '</div>' +
+        '<div class="tabs" role="tablist" aria-label="' + d.label + '">' +
+        '<button class="tab" role="tab" id="tab' + k + 's" aria-controls="tp' + k + '" aria-selected="' + (tab === 'scan') + '" data-act="scantab" data-k="' + k + '" data-tab="scan">סריקת מסמך' + (Scanner.available ? '' : '<small>בקרוב</small>') + '</button>' +
+        '<button class="tab" role="tab" id="tab' + k + 'm" aria-controls="tp' + k + '" aria-selected="' + (tab === 'manual') + '" data-act="scantab" data-k="' + k + '" data-tab="manual">הזנה ידנית</button></div>' +
+        '<div id="tp' + k + '" role="tabpanel" aria-labelledby="tab' + k + (tab === 'scan' ? 's' : 'm') + '" style="display:flex;flex-direction:column;gap:10px">';
+      if (tab === 'scan') {
+        if (!Scanner.available) h += '<div class="note">סריקה אוטומטית של צילום המסמך תיפתח בהמשך. בינתיים השתמש ב"הזנה ידנית".</div>';
+        else if (s.busy) h += '<div class="note info" style="display:flex;align-items:center;gap:12px"><div class="spin"></div><span>קורא את המסמך…</span><button class="btn small" style="margin-inline-start:auto" data-act="scancancel">ביטול</button></div>';
+        else {
+          if (s.err) h += '<div class="note err">' + esc(s.err) + '</div>';
+          h += '<label class="btn' + (n ? '' : ' primary') + '" for="scanf' + k + '">' + (n ? 'סריקה מחדש' : 'צילום או העלאה') + '</label><input class="sr" type="file" accept="image/*" multiple id="scanf' + k + '" data-scan="' + k + '">';
+        }
+      } else {
+        h += '<label class="muted sm" for="man' + k + '" style="margin:0">' + d.help + '</label>' +
+          '<textarea class="inp" id="man' + k + '" data-man="' + k + '" rows="6" dir="rtl" placeholder="' + esc(d.ph) + '">' + esc(s.text) + '</textarea>' +
+          '<div class="sm" id="manStat' + k + '" aria-live="polite">' + manStatus(k) + '</div>';
       }
-      h += '</div>';
+      h += '</div></div>';
     });
     var any = S.scan[1].rows.length || S.scan[2].rows.length;
-    h += '<a class="btn primary block' + (any ? '' : ' off') + '" style="min-height:56px" href="#approve" data-act="toapprove">המשך לאישור המסמכים</a>' +
+    h += '<a class="btn primary block' + (any ? '' : ' off') + '" id="scanGo" style="min-height:56px" href="#approve" data-act="toapprove">המשך לאישור וחיבור המסמכים</a>' +
       '<button class="btn block" data-act="cust" data-id="">הוספת לקוח ידנית</button>';
     return h;
   };
@@ -729,7 +809,7 @@ body{margin:0}
         o['in' + k] = true;
         if (r.phone) o.phone = cleanPhone(r.phone);
         if (r.equipment && !o.equipment) o.equipment = String(r.equipment).trim();
-        if (k === 2 && r.days != null && r.days !== '' && isFinite(Number(r.days))) o.days = String(Math.round(Number(r.days)));
+        if (r.days != null && r.days !== '' && isFinite(Number(r.days))) o.days = String(Math.round(Number(r.days)));
       });
     });
     return order.map(function (k) { return map[k]; });
@@ -759,8 +839,8 @@ body{margin:0}
       var el = document.getElementById('am' + i), box = el && el.parentNode;
       if (!el) return;
       var d = rowDays(r), flags = [];
-      if (!r.in2) flags.push('לא נמצא במסמך השני');
-      if (!r.in1) flags.push('לא נמצא במסמך הראשון');
+      if (!r.in1) flags.push('לא נמצא במסמך התוקף');
+      if (!r.in2) flags.push('לא נמצא במסמך הטלפונים');
       if (!cleanPhone(r.phone)) flags.push('חסר טלפון');
       var main = d === null ? '<b style="color:var(--warn)">הזן ימים (מספר שלילי אם באיחור)</b>' : 'עד ' + fmt(addDays(todayISO(), d)) + ' · ' + (d < 0 ? '<span style="color:var(--danger)">באיחור של ' + (-d) + ' ימים</span>' : d === 0 ? 'מסתיים היום' : 'עוד ' + d + ' ימים');
       el.innerHTML = main + (flags.length ? ' <span class="muted">· ' + flags.join(' · ') + '</span>' : '');
@@ -777,7 +857,7 @@ body{margin:0}
     var pend = S.pending.length;
     function row(href, ico, t, sub, extra) { return '<a class="card" href="' + href + '"><span class="ico">' + svg(ico, 26) + '</span><span class="tx"><b>' + t + (extra || '') + '</b><span>' + sub + '</span></span>' + svg(P.chev, 20, 2).replace('<svg', '<svg class="chev"') + '</a>'; }
     return '<div class="top"><div><h1>ניהול</h1><p>מחובר כמנהל</p></div></div>' +
-      '<form id="adminSearch" class="search" style="display:block">' + svg(P.search, 20, 2) + '<input type="search" id="aq2" aria-label="חיפוש לקוח לפי שם" placeholder="חיפוש לקוח לפי שם: כל מה שנעשה מולו" value=""></form>' +
+      '<form id="adminSearch" class="search" style="display:block">' + svg(P.search, 20, 2) + '<input type="search" id="aq2" aria-label="חיפוש לקוח לפי שם" placeholder="חיפוש לקוח לפי שם: כל מה שנעשה מולו" value="" autocomplete="off"></form><div class="sugg" id="aq2res"></div>' +
       row('#staff', P.users, 'עובדים והרשאות', S.staff.length + ' עובדים: אישור, הרשאות, השבתה', pend ? ' <span class="badge b-over">' + pend + ' ממתינים</span>' : '') +
       row('#scan', P.scan, 'הוספת מסמכים', 'סריקה ואישור של מסמכי לקוחות') +
       row('#activity', P.log, 'מעקב פעולות', 'מי שלח הודעה, למי, ומי סימן טופל') +
@@ -848,7 +928,7 @@ body{margin:0}
       '<p class="muted sm" style="margin:0">"פתח הודעה" אומר שנפתח וואטסאפ עם ההודעה. האפליקציה לא יודעת אם ההודעה נשלחה בפועל.</p>';
   };
   function actText(a) {
-    var who = '<b>' + esc(nameOf(a.staffId)) + '</b>', c = '<b>' + esc(a.customer || '') + '</b>';
+    var who = '<b>' + esc(nameOf(a.staffId)) + '</b>', c = '<b>' + hl(a.customer || '', S.actQ) + '</b>';
     switch (a.type) {
       case 'message': return who + ' פתח הודעת וואטסאפ "' + esc(a.template || '') + '" ללקוח ' + c;
       case 'returned': return who + ' סימן שהציוד הוחזר: ' + c;
@@ -868,7 +948,7 @@ body{margin:0}
     var ids = {}; S.activity.forEach(function (a) { ids[a.staffId] = 1; });
     document.getElementById('aChips').innerHTML = '<button class="chip" data-act="awho" data-w="" aria-pressed="' + (!S.actWho) + '">כל העובדים</button>' + Object.keys(ids).map(function (id) { return '<button class="chip" data-act="awho" data-w="' + esc(id) + '" aria-pressed="' + (S.actWho === id) + '">' + esc(nameOf(id)) + '</button>'; }).join('');
     var q = normName(S.actQ);
-    var rows = S.activity.filter(function (a) { return (!S.actWho || a.staffId === S.actWho) && (!q || normName(a.customer).indexOf(q) !== -1); });
+    var rows = S.activity.filter(function (a) { return (!S.actWho || a.staffId === S.actWho) && (!q || score({ name: a.customer }, S.actQ) > 0); });
     if (!S.loaded.activity) { el.innerHTML = '<div class="empty"><div class="spin"></div><p>טוען…</p></div>'; return; }
     el.innerHTML = rows.length ? '<div class="list">' + rows.map(function (a) { return '<div class="item"><div class="log">' + actText(a) + '<time>' + esc(fmtTime(a.at)) + '</time></div></div>'; }).join('') + '</div>' : '<div class="empty"><p>אין פעולות להצגה.</p></div>';
   }
@@ -956,7 +1036,7 @@ body{margin:0}
     }, 'ההוספה נעצרה באמצע. בדוק את הרשימה ונסה שוב.');
     if (ok) {
       logAct('docs', { count: rows.length, created: created, updated: updated });
-      S.scan = { 1: { rows: [], busy: false, err: '' }, 2: { rows: [], busy: false, err: '' } }; S.approve = null;
+      S.scan = newScan(); S.approve = null;
       toast('נוספו ' + created + ' ועודכנו ' + updated); location.hash = '';
       if (!S.me.isAdmin) location.hash = 'handle';
     }
@@ -1089,6 +1169,8 @@ body{margin:0}
     else if (a === 'rejectst') { if (await guarded(function () { return S.store.remove('pending', id); })) toast('הבקשה נדחתה'); }
     else if (a === 'staffsave') { var sd = S.sdraft; if (await guarded(function () { return S.store.update('staff', id, { perms: sd.perms }); })) { logAct('staff', { note: 'עדכן הרשאות: ' + nameOf(id) }); toast('ההרשאות נשמרו'); location.hash = 'staff'; } }
     else if (a === 'staffoff' || a === 'staffon') { if (await guarded(function () { return S.store.update('staff', id, { status: a === 'staffoff' ? 'disabled' : 'active' }); })) { logAct('staff', { note: (a === 'staffoff' ? 'השבית עובד: ' : 'הפעיל עובד: ') + nameOf(id) }); toast('עודכן'); } }
+    else if (a === 'actfor') { S.actQ = t.dataset.name; S.actWho = ''; location.hash = 'activity'; }
+    else if (a === 'scantab') { S.scan[t.dataset.k].tab = t.dataset.tab; render(); var mf = document.getElementById('man' + t.dataset.k); if (mf) mf.focus(); }
     else if (a === 'genpass') { var gi = document.getElementById(t.dataset.for); if (gi) { gi.value = genPassword(); if (S.ndraft && t.dataset.for === 'n-pass') S.ndraft.password = gi.value; } }
     else if (a === 'copycreds') {
       var cc = S.created; if (!cc) return;
@@ -1112,25 +1194,23 @@ body{margin:0}
     else if (a === 'logout') { try { await Auth.logout(); } catch (x) {} location.reload(); }
     else if (a === 'authmode') { S.authMode = S.authMode === 'login' ? 'register' : 'login'; S.authErr = ''; render(); }
     else if (a === 'recheck') { var m2 = await Auth.loadMe().catch(function () { return null; }); if (m2) { S.me = m2; if (m2.status === 'active') startSubs(); } render(); }
-    else if (a === 'pastego') {
-      var r1 = [], r2 = [];
-      String(document.getElementById('pasteTa').value || '').split(/\n/).forEach(function (L) {
-        var q = L.split(/[,\t;]/).map(function (x) { return x.trim(); });
-        if (!q[0]) return;
-        r1.push({ name: q[0], phone: q[1] || '' });
-        if (q[2] !== undefined && q[2] !== '' && isFinite(Number(q[2]))) r2.push({ name: q[0], days: Number(q[2]) });
-      });
-      if (!r1.length) { toast('לא הודבקה רשימה'); return; }
-      S.scan[1].rows = r1; S.scan[2].rows = r2; S.approve = null; location.hash = 'approve';
-    }
   });
   document.addEventListener('input', function (e) {
     var t = e.target;
     if (t.id === 'q') {
       if (S.route === 'activity') { S.actQ = t.value; fillActivity(); } else { S.q = t.value; if (S.route === 'main') fillMain(); else fillHandle(); }
+    } else if (t.id === 'aq2') {
+      var box = document.getElementById('aq2res'), seen = {}, list = [];
+      if (t.value.trim()) bySearch(S.loans, t.value).forEach(function (l) { var k = normName(l.name); if (!seen[k] && list.length < 8) { seen[k] = 1; list.push(l); } });
+      box.innerHTML = list.map(function (l) { return '<button type="button" data-act="actfor" data-name="' + esc(l.name) + '">' + hl(l.name, t.value) + '</button>'; }).join('');
     } else if (t.id === 'aq') {
       var q = normName(t.value);
-      Array.prototype.forEach.call(document.querySelectorAll('.arow'), function (el) { var r = S.approve.rows[Number(el.dataset.i)]; el.hidden = !!q && normName(r.name).indexOf(q) === -1; });
+      Array.prototype.forEach.call(document.querySelectorAll('.arow'), function (el) { var r = S.approve.rows[Number(el.dataset.i)]; el.hidden = !!q && score(r, t.value) === 0; });
+    } else if (t.dataset && t.dataset.man) {
+      var mk = Number(t.dataset.man), sc = S.scan[mk];
+      sc.text = t.value.slice(0, 200000); sc.rows = parseDoc(mk, sc.text).rows; S.approve = null;
+      var st = document.getElementById('manStat' + mk); if (st) st.innerHTML = manStatus(mk);
+      var go = document.getElementById('scanGo'); if (go) go.classList.toggle('off', !(S.scan[1].rows.length || S.scan[2].rows.length));
     } else if (t.dataset && t.dataset.f && t.closest('.arow')) {
       var i = Number(t.closest('.arow').dataset.i); S.approve.rows[i][t.dataset.f] = t.value; updateApprove();
     } else if (t.dataset && t.dataset.f === 'tname') S.tplDraft.name = t.value;

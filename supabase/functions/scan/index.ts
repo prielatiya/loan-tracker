@@ -26,7 +26,7 @@ Deno.serve(async (req) => {
     if (!Array.isArray(images) || images.length < 1 || images.length > 3) return json({ error: "bad_request" }, 400);
     const content = [
       ...images.map((data: string) => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data } })),
-      { type: "text", text: kind === 1 ? P1 : P2(String(today)) },
+      { type: "text", text: kind === 2 ? P1 : P2(String(today)) }, // doc 1 = days, doc 2 = phones
     ];
     const r = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
